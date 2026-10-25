@@ -1,8 +1,16 @@
 import { mkdir, writeFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { createCodexProvider, publicError } from '../src/server/codex';
-import { defaultSettings } from '../src/shared/contracts';
-const provider = await createCodexProvider(resolve('.runtime'));
+import { ProviderConfigStore } from '../src/server/providerConfig';
+import { ProviderRouter } from '../src/server/providerRouter';
+import { AppError, defaultSettings } from '../src/shared/contracts';
+// Smoke-tests whichever provider is selected in Writing settings.
+const provider = new ProviderRouter(
+  await createCodexProvider(resolve('.runtime')),
+  new ProviderConfigStore(
+    join(resolve(process.env.QUILL_DATA_DIR ?? 'data'), 'config'),
+  ),
+);
 let report: Record<string, unknown> = {
   status: 'blocked',
   timestamp: new Date().toISOString(),
@@ -11,7 +19,7 @@ let report: Record<string, unknown> = {
 };
 try {
   const status = await provider.status();
-  if (!status.connected) throw new Error(status.message);
+  if (!status.connected) throw new AppError(status.message);
   const text =
     'Scientific writing should distinguish observations from interpretations.';
   const start = performance.now();
@@ -34,9 +42,10 @@ try {
       firstMs ??= Math.round(performance.now() - start);
     },
   );
-  if (!result.trim()) throw new Error('Codex returned no text.');
+  if (!result.trim()) throw new Error('The provider returned no text.');
   report = {
     status: 'passed',
+    provider: status.providerName,
     timestamp: new Date().toISOString(),
     firstTextMs: firstMs,
     completedMs: Math.round(performance.now() - start),

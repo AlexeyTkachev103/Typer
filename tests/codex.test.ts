@@ -6,6 +6,7 @@ import {
   resolveCodexExecutable,
 } from '../src/server/codex';
 import { defaultSettings } from '../src/shared/contracts';
+import { REPHRASE_INSTRUCTIONS } from '../src/server/prompt';
 class FakeRpc extends EventEmitter {
   calls: { method: string; params: any }[] = [];
   mode = 'success';
@@ -116,6 +117,25 @@ it('uses ChatGPT, fresh ephemeral read-only contexts and low effort', async () =
   expect(rpc.calls.find((x) => x.method === 'turn/start')?.params.effort).toBe(
     'low',
   );
+  await provider.close();
+});
+it('uses rewrite instructions and the target passage for a rephrase', async () => {
+  const { rpc, provider } = setup();
+  await provider.generate(
+    { ...request, rephrase: { mode: 'formal', from: 0, to: 6 } },
+    new AbortController().signal,
+    () => {},
+  );
+  const thread = rpc.calls.find((x) => x.method === 'thread/start')?.params;
+  expect(thread.baseInstructions).toBe(REPHRASE_INSTRUCTIONS);
+  expect(thread.developerInstructions).toMatch(/Rewrite the target passage/);
+  const input = rpc.calls.find((x) => x.method === 'turn/start')?.params
+    .input[0].text;
+  expect(JSON.parse(input)).toMatchObject({
+    task: 'rephrase',
+    mode: 'formal',
+    target: 'Draft.',
+  });
   await provider.close();
 });
 it('never generates with API-key authentication', async () => {

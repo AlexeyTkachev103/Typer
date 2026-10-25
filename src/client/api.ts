@@ -3,6 +3,11 @@ import type {
   DraftSummary,
   ConnectionStatus,
 } from '../shared/contracts';
+import type {
+  ProviderId,
+  ProvidersState,
+  ProviderUpdate,
+} from '../shared/providers';
 export async function request<T>(
   path: string,
   method = 'GET',
@@ -41,4 +46,7 @@ export const api = {
       expectedRevision: draft.revision,
     }),
   status: () => request<ConnectionStatus>('/status'),
+  providers: () => request<ProvidersState>('/providers'),
+  updateProvider: (id: ProviderId, patch: ProviderUpdate) =>
+    request<ProvidersState>('/providers/' + id, 'PUT', patch),
 };

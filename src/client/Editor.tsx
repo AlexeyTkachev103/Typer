@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import {
   EditorState,
   StateEffect,
@@ -21,27 +21,40 @@ import {
 } from '@codemirror/commands';
 import { markdown } from '@codemirror/lang-markdown';
 import type { SuggestionState } from '../core/suggestions';
+import type { TextRange } from '../core/sentences';
+export type EditorHandle = { focus: () => void };
 type Props = {
   id: string;
   text: string;
   suggestion: SuggestionState;
-  onUpdate: (text: string, cursor: number, changed: boolean) => void;
-  onAccept: () => { text: string; cursor: number } | null;
+  onUpdate: (
+    text: string,
+    cursor: number,
+    changed: boolean,
+    selection: TextRange,
+  ) => void;
+  onAccept: () => { text: string; from: number; to: number } | null;
   onRequest: (alternative: boolean) => void;
+  onRephraseMenu: () => void;
   onDismiss: () => void;
   onBlur: () => void;
+  ref?: Ref<EditorHandle>;
 };
-const ghostEffect = StateEffect.define<{ text: string; cursor: number }>();
+type GhostValue = { text: string; cursor: number; replace?: TextRange };
+const ghostEffect = StateEffect.define<GhostValue>();
 class Ghost extends WidgetType {
-  constructor(readonly text: string) {
+  constructor(
+    readonly text: string,
+    readonly className = 'ghost-text',
+  ) {
     super();
   }
   eq(other: Ghost) {
-    return this.text === other.text;
+    return this.text === other.text && this.className === other.className;
   }
   toDOM() {
     const span = document.createElement('span');
-    span.className = 'ghost-text';
+    span.className = this.className;
     span.textContent = this.text;
     span.setAttribute('aria-hidden', 'true');
     return span;
@@ -53,29 +66,59 @@ class Ghost extends WidgetType {
     return true;
   }
 }
+function decorate({ text, cursor, replace }: GhostValue, length: number) {
+  if (replace) {
+    // A rewrite marks the original passage and shows the new text right after it.
+    const from = Math.min(replace.from, length);
+    const to = Math.min(replace.to, length);
+    if (from >= to) return Decoration.none;
+    const original = Decoration.mark({
+      class: text ? 'rephrase-original' : 'rephrase-pending',
+    }).range(from, to);
+    return Decoration.set(
+      text.trim()
+        ? [
+            original,
+            Decoration.widget({
+              widget: new Ghost(text.trim(), 'ghost-text rephrase-text'),
+              side: 1,
+            }).range(to),
+          ]
+        : [original],
+      true,
+    );
+  }
+  return text
+    ? Decoration.set([
+        Decoration.widget({ widget: new Ghost(text), side: 1 }).range(
+          Math.min(cursor, length),
+        ),
+      ])
+    : Decoration.none;
+}
 const ghostField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(value, tr) {
     if (tr.docChanged || tr.selection) value = Decoration.none;
     for (const effect of tr.effects)
       if (effect.is(ghostEffect))
-        value = effect.value.text
-          ? Decoration.set([
-              Decoration.widget({
-                widget: new Ghost(effect.value.text),
-                side: 1,
-              }).range(Math.min(effect.value.cursor, tr.state.doc.length)),
-            ])
-          : Decoration.none;
+        value = decorate(effect.value, tr.state.doc.length);
     return value;
   },
   provide: (field) => EditorView.decorations.from(field),
+});
+const selectionOf = (state: EditorState) => ({
+  from: state.selection.main.from,
+  to: state.selection.main.to,
 });
 export function Editor(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const latest = useRef(props);
   latest.current = props;
+  useImperativeHandle(props.ref, () => ({
+    focus: () => view.current?.focus(),
+  }));
   useLayoutEffect(() => {
     if (!host.current) return;
     let leaveOnTab = false;
@@ -114,9 +157,13 @@ export function Editor(props: Props) {
                 const accepted = latest.current.onAccept();
                 if (accepted) {
                   v.dispatch({
-                    changes: { from: accepted.cursor, insert: accepted.text },
+                    changes: {
+                      from: accepted.from,
+                      to: accepted.to,
+                      insert: accepted.text,
+                    },
                     selection: {
-                      anchor: accepted.cursor + accepted.text.length,
+                      anchor: accepted.from + accepted.text.length,
                     },
                     annotations: [
                       Transaction.userEvent.of('input.complete'),
@@ -147,6 +194,15 @@ export function Editor(props: Props) {
                 return true;
               },
             },
+            {
+              // CodeMirror matches the physical key when Alt is held, so non-Latin layouts work too.
+              key: 'Alt-r',
+              run: () => {
+                leaveOnTab = false;
+                latest.current.onRephraseMenu();
+                return true;
+              },
+            },
             ...historyKeymap,
             ...defaultKeymap,
           ]),
@@ -161,6 +217,7 @@ export function Editor(props: Props) {
                   v.state.doc.toString(),
                   v.state.selection.main.head,
                   true,
+                  selectionOf(v.state),
                 ),
               );
               return false;
@@ -178,6 +235,7 @@ export function Editor(props: Props) {
                 update.state.doc.toString(),
                 update.state.selection.main.head,
                 update.docChanged && !update.view.composing,
+                selectionOf(update.state),
               );
             }
           }),
@@ -189,6 +247,7 @@ export function Editor(props: Props) {
       editor.state.doc.toString(),
       editor.state.selection.main.head,
       false,
+      selectionOf(editor.state),
     );
     return () => {
       view.current = null;
@@ -210,6 +269,7 @@ export function Editor(props: Props) {
         effects: ghostEffect.of({
           text: props.suggestion.text,
           cursor: editor.state.selection.main.head,
+          replace: props.suggestion.replace,
         }),
       });
   }, [props.suggestion]);

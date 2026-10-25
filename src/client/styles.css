@@ -340,6 +340,57 @@ button:hover {
   align-items: center;
   gap: 6px;
 }
+.document-bottom > .document-actions {
+  margin-left: auto;
+  gap: 18px;
+  position: relative;
+}
+.rephrase-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 4;
+  min-width: 170px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px var(--shadow);
+}
+.rephrase-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: none;
+  padding: 8px 10px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: left;
+}
+.rephrase-menu button:hover,
+.rephrase-menu button:focus-visible {
+  background: var(--soft);
+  color: var(--ink);
+}
+.rephrase-menu kbd {
+  font-size: 9px;
+  color: var(--faint);
+}
+.rephrase-pending {
+  background: var(--soft);
+  border-radius: 2px;
+}
+.rephrase-original {
+  text-decoration: line-through;
+  text-decoration-color: var(--faint);
+  opacity: 0.55;
+}
+.ghost-text.rephrase-text {
+  margin-left: 0.3em;
+}
 .save-indicator {
   width: 4px;
   height: 4px;
@@ -605,7 +656,8 @@ kbd {
   color: var(--faint);
 }
 .settings-fields textarea,
-.settings-fields select {
+.settings-fields select,
+.settings-fields input:not([type='checkbox']) {
   width: 100%;
   background: var(--field);
   border: 1px solid var(--line);
@@ -616,8 +668,36 @@ kbd {
   line-height: 1.6;
   resize: vertical;
 }
-.settings-fields textarea::placeholder {
+.settings-fields textarea::placeholder,
+.settings-fields input::placeholder {
   color: var(--placeholder);
+}
+.provider-settings {
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 6px;
+}
+.section-heading {
+  font-size: 8px;
+  font-weight: normal;
+  letter-spacing: 1.9px;
+  text-transform: uppercase;
+  color: var(--faint);
+  margin: 0 0 18px;
+}
+.provider-actions {
+  display: flex;
+  flex-direction: column;
+}
+.provider-actions .delete-button {
+  margin: 10px auto 0;
+}
+.provider-message {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--danger);
+  margin: 16px 0 0;
+  overflow-wrap: anywhere;
 }
 .settings-fields .toggle-row {
   flex-direction: row;

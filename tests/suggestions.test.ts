@@ -77,7 +77,7 @@ describe('suggestion lifecycle', () => {
       revision: 1,
       text: ' Alternative.',
     });
-    expect(c.accept()).toEqual({ text: ' Alternative.', cursor: 15 });
+    expect(c.accept()).toEqual({ text: ' Alternative.', from: 15, to: 15 });
     expect(c.accept()).toBeNull();
     c.dispose();
   });
@@ -98,6 +98,65 @@ describe('suggestion lifecycle', () => {
     c.request();
     expect(send).toHaveBeenCalledTimes(1);
     c.dispose();
+  });
+});
+
+describe('rephrase', () => {
+  const text = 'First sentence. The results was good.';
+  const range = { from: 16, to: text.length };
+  const event = (req: { requestId: string }, rest: object) =>
+    ({ requestId: req.requestId, revision: 1, ...rest }) as any;
+  it('streams a rewrite for the range and replaces exactly that range', () => {
+    const send = vi.fn();
+    const c = new SuggestionController(send, vi.fn(), vi.fn());
+    c.update(snapshot(text, 20), false);
+    c.rephrase('shorter', range);
+    const req = send.mock.calls[0][0];
+    expect(req.rephrase).toEqual({ mode: 'shorter', ...range });
+    expect(c.state).toEqual({ phase: 'loading', text: '', replace: range });
+    c.receive(event(req, { type: 'delta', text: ' The results' }));
+    expect(c.state).toMatchObject({ phase: 'loading', replace: range });
+    expect(c.accept()).toBeNull();
+    c.receive(event(req, { type: 'done', text: ' The results were good.\n' }));
+    expect(c.state).toMatchObject({ phase: 'ready', replace: range });
+    expect(c.accept()).toEqual({ text: 'The results were good.', ...range });
+    expect(c.state).toEqual({ phase: 'idle', text: '' });
+  });
+  it('asks for another version in the same mode and range', () => {
+    const send = vi.fn();
+    const c = new SuggestionController(send, vi.fn(), vi.fn());
+    c.update(snapshot(text, 20), false);
+    c.rephrase('grammar', range);
+    c.receive(
+      event(send.mock.calls[0][0], {
+        type: 'done',
+        text: 'Results were good.',
+      }),
+    );
+    c.request(true);
+    expect(send.mock.calls[1][0]).toMatchObject({
+      rephrase: { mode: 'grammar', ...range },
+      rejected: 'Results were good.',
+    });
+    expect(c.state.replace).toEqual(range);
+  });
+  it('cancels when the draft changes and reports an empty rewrite', () => {
+    const send = vi.fn(),
+      cancel = vi.fn();
+    const c = new SuggestionController(send, cancel, vi.fn());
+    c.update(snapshot(text, 20), false);
+    c.rephrase('rephrase', range);
+    const first = send.mock.calls[0][0];
+    c.update(snapshot(text + ' More.', 20), false);
+    expect(cancel).toHaveBeenCalledWith(first.requestId);
+    c.receive(event(first, { type: 'done', text: 'Stale.' }));
+    expect(c.accept()).toBeNull();
+    c.rephrase('rephrase', range);
+    c.receive(event(send.mock.calls[1][0], { type: 'done', text: '  ' }));
+    expect(c.state).toMatchObject({
+      phase: 'error',
+      message: 'No rewrite returned. Try again.',
+    });
   });
 });
 

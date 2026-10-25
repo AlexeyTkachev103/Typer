@@ -1,14 +1,8 @@
-import {
-  mkdir,
-  readFile,
-  writeFile,
-  rename,
-  readdir,
-  unlink,
-} from 'node:fs/promises';
+import { mkdir, readFile, readdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { writeJsonAtomic } from './atomic';
 import {
   AppError,
   draftSchema,
@@ -35,14 +29,7 @@ export class DocumentStore {
     return result;
   }
   private async write(d: Draft) {
-    const file = this.file(d.id);
-    const tmp = file + '.' + randomUUID() + '.tmp';
-    try {
-      await writeFile(tmp, JSON.stringify(d), { mode: 0o600 });
-      await rename(tmp, file);
-    } finally {
-      await unlink(tmp).catch(() => {});
-    }
+    await writeJsonAtomic(this.file(d.id), d);
     return d;
   }
   async get(id: string): Promise<Draft> {

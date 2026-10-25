@@ -3,24 +3,73 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { it, expect, afterEach } from 'vitest';
 import { createApp } from '../src/server/app';
+import { ProviderConfigStore } from '../src/server/providerConfig';
 import { FakeProvider } from './fake-provider';
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
 });
-async function app() {
-  const root = await mkdtemp(join(tmpdir(), 'quill-http-'));
-  cleanup.push(() => rm(root, { recursive: true, force: true }));
+async function app(existing?: string) {
+  const root = existing ?? (await mkdtemp(join(tmpdir(), 'quill-http-')));
+  if (!existing) cleanup.push(() => rm(root, { recursive: true, force: true }));
   const a = await createApp({
     dataDir: root,
     provider: new FakeProvider(),
+    providers: new ProviderConfigStore(join(root, 'config')),
     allowedOrigins: ['http://localhost:3000'],
     staticDir: undefined,
   });
   cleanup.push(() => a.close());
   await a.ready();
-  return a;
+  return Object.assign(a, { root });
 }
+const local = { host: 'localhost:3000', origin: 'http://localhost:3000' };
+it('saves the provider selection across restarts without returning the key', async () => {
+  const key = 'sk-or-v1-private-key-9876';
+  const first = await app();
+  const saved = await first.inject({
+    method: 'PUT',
+    url: '/api/providers/openrouter',
+    headers: local,
+    payload: { apiKey: key, model: 'meta/llama', activate: true },
+  });
+  expect(saved.statusCode).toBe(200);
+  expect(saved.body).not.toContain(key);
+  await first.close();
+  const second = await app(first.root);
+  const view = await second.inject({
+    url: '/api/providers',
+    headers: { host: 'localhost:3000' },
+  });
+  expect(view.body).not.toContain(key);
+  expect(view.json().active).toBe('openrouter');
+  expect(
+    view.json().providers.find((p: any) => p.id === 'openrouter'),
+  ).toMatchObject({ model: 'meta/llama', hasKey: true, keyHint: '…9876' });
+});
+it('validates provider updates and requires a local origin', async () => {
+  const a = await app();
+  const put = (
+    url: string,
+    payload: Record<string, unknown>,
+    headers: Record<string, string> = local,
+  ) => a.inject({ method: 'PUT', url, headers, payload });
+  expect(
+    (
+      await put(
+        '/api/providers/ollama',
+        { activate: true },
+        {
+          host: 'localhost:3000',
+        },
+      )
+    ).statusCode,
+  ).toBe(403);
+  expect((await put('/api/providers/unknown', {})).statusCode).toBe(400);
+  const invalid = await put('/api/providers/custom', { baseUrl: 'ftp://x' });
+  expect(invalid.statusCode).toBe(400);
+  expect(invalid.json().message).toMatch(/base URL/);
+});
 it('provides validated draft CRUD and rejects stale updates', async () => {
   const a = await app();
   const create = await a.inject({

@@ -132,10 +132,12 @@ test('keeps keyboard focus in panels and returns it when Escape closes them', as
   await expect(
     page.getByRole('button', { name: 'Close settings' }),
   ).toBeFocused();
+  // The model provider is the first setting, so it is easy to find.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox', { name: /^Provider/ })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
-  await expect(
-    page.getByRole('button', { name: 'Check connection' }),
-  ).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByLabel('Source notes')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByLabel('Writing settings panel')).toHaveCount(0);
   await expect(settings).toBeFocused();

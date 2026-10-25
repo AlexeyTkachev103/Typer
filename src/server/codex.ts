@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { RpcClient, type RpcPort } from './rpc';
-import { WRITING_INSTRUCTIONS, buildPrompt } from './prompt';
+import { buildPrompt, instructionsFor } from './prompt';
 import {
   AppError,
   type WritingProvider,
@@ -106,6 +106,8 @@ export async function createCodexProvider(runtimeDir: string) {
   }, runtimeDir);
 }
 export function publicError(error: unknown): string {
+  // AppError messages are already safe and provider-specific.
+  if (error instanceof AppError) return error.message;
   const m = error instanceof Error ? error.message : '';
   if (/usage|rate.?limit|quota|credits/i.test(m))
     return 'Your Codex usage limit has been reached. Check your ChatGPT plan and try again after it resets.';
@@ -113,7 +115,6 @@ export function publicError(error: unknown): string {
     return 'ChatGPT authentication is required. Run codex login in WSL, then reconnect.';
   if (/timed out/i.test(m))
     return 'Codex timed out. Your draft is safe; try another suggestion.';
-  if (error instanceof AppError) return error.message;
   return 'Codex could not complete this suggestion. Your draft is safe; try again.';
 }
 export class CodexProvider implements WritingProvider {
@@ -238,8 +239,10 @@ export class CodexProvider implements WritingProvider {
       sandbox: 'read-only',
       approvalPolicy: 'never',
       personality: 'none',
-      baseInstructions: WRITING_INSTRUCTIONS,
-      developerInstructions: 'Continue the supplied text directly. No tools.',
+      baseInstructions: instructionsFor(request),
+      developerInstructions: request.rephrase
+        ? 'Rewrite the target passage directly. No tools.'
+        : 'Continue the supplied text directly. No tools.',
       config: textOnlyConfig(),
       dynamicTools: [],
       environments: [],

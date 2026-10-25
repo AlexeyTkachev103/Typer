@@ -20,9 +20,13 @@ export class FakeProvider implements WritingProvider {
     signal: AbortSignal,
     onDelta: (s: string) => void,
   ) {
-    const text = r.rejected
-      ? ' A different approach makes the argument clearer. This alternative connects the ideas.'
-      : ' This continuation develops the idea. It adds a clear next step.';
+    const text = r.rephrase
+      ? r.rejected
+        ? `Another ${r.rephrase.mode} rewrite of the passage.`
+        : `A ${r.rephrase.mode} rewrite of the passage.`
+      : r.rejected
+        ? ' A different approach makes the argument clearer. This alternative connects the ideas.'
+        : ' This continuation develops the idea. It adds a clear next step.';
     await setTimeout(180, undefined, { signal });
     onDelta(text.slice(0, 24));
     await setTimeout(140, undefined, { signal });

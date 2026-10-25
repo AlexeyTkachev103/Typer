@@ -49,6 +49,11 @@ const paths = {
       <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" />
     </>
   ),
+  rephrase: (
+    <>
+      <path d="M4 8h12m-3-3 3 3-3 3M20 16H8m3-3-3 3 3 3" />
+    </>
+  ),
 };
 export function Icon({
   name,

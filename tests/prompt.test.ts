@@ -1,10 +1,71 @@
 import { it, expect } from 'vitest';
-import { buildPrompt, WRITING_INSTRUCTIONS } from '../src/server/prompt';
+import {
+  buildPrompt,
+  instructionsFor,
+  REPHRASE_INSTRUCTIONS,
+  WRITING_INSTRUCTIONS,
+} from '../src/server/prompt';
 import {
   defaultSettings,
   settingsSchema,
   suggestionRequestSchema,
 } from '../src/shared/contracts';
+const rephraseRequest = (text: string, from: number, to: number) => ({
+  requestId: 'r',
+  documentId: 'd',
+  revision: 0,
+  text,
+  cursor: to,
+  settings: defaultSettings,
+  rephrase: { mode: 'shorter' as const, from, to },
+});
+it('builds a rephrase envelope with the target, mode and nearby context only', () => {
+  const before = 'B'.repeat(3000);
+  const target = 'The results was good.';
+  const after = 'A'.repeat(1500);
+  const text = before + target + after;
+  const request = suggestionRequestSchema.parse({
+    ...rephraseRequest(text, before.length, before.length + target.length),
+    rejected: 'Old rewrite.',
+  });
+  const p = JSON.parse(buildPrompt(request));
+  expect(p).toMatchObject({
+    task: 'rephrase',
+    mode: 'shorter',
+    target,
+    rejectedSuggestion: 'Old rewrite.',
+  });
+  expect(p.modeInstruction).toMatch(/concise/);
+  expect(p.contextBefore).toBe('B'.repeat(2000));
+  expect(p.contextAfter).toBe('A'.repeat(1000));
+  expect(p.beforeCursor).toBeUndefined();
+  expect(instructionsFor(request)).toBe(REPHRASE_INSTRUCTIONS);
+  expect(REPHRASE_INSTRUCTIONS).toMatch(/Never invent|no new claims/i);
+  const { rephrase: _rephrase, ...continuation } = request;
+  expect(instructionsFor(continuation)).toBe(WRITING_INSTRUCTIONS);
+});
+it('rejects empty, out-of-range, too long or unknown rephrase requests', () => {
+  const text = 'x'.repeat(7000);
+  for (const [from, to] of [
+    [3, 3],
+    [5, 2],
+    [0, 7001],
+    [0, 6001],
+  ])
+    expect(
+      suggestionRequestSchema.safeParse(rephraseRequest(text, from, to))
+        .success,
+    ).toBe(false);
+  expect(
+    suggestionRequestSchema.safeParse({
+      ...rephraseRequest(text, 0, 10),
+      rephrase: { mode: 'poem', from: 0, to: 10 },
+    }).success,
+  ).toBe(false);
+  expect(
+    suggestionRequestSchema.safeParse(rephraseRequest(text, 0, 6000)).success,
+  ).toBe(true);
+});
 it('includes both sides of the cursor, notes, brief and rejected alternative as data', () => {
   const p = JSON.parse(
     buildPrompt({

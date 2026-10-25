@@ -4,6 +4,7 @@ import fastifyStatic from '@fastify/static';
 import { z } from 'zod';
 import { DocumentStore } from './store';
 import { publicError } from './codex';
+import type { ProviderConfigStore } from './providerConfig';
 import {
   AppError,
   suggestionRequestSchema,
@@ -11,9 +12,11 @@ import {
   type WritingProvider,
   type SuggestionEvent,
 } from '../shared/contracts';
+import { providerIdSchema } from '../shared/providers';
 export type AppOptions = {
   dataDir: string;
   provider: WritingProvider;
+  providers?: ProviderConfigStore;
   allowedOrigins: string[];
   staticDir?: string;
 };
@@ -70,6 +73,15 @@ export async function createApp(options: AppOptions) {
   });
   app.get('/api/health', async () => ({ ok: true }));
   app.get('/api/status', async () => options.provider.status());
+  const providers = options.providers;
+  if (providers) {
+    app.get('/api/providers', async () => providers.view());
+    app.put<{ Params: { id: string } }>('/api/providers/:id', async (req) => {
+      const id = providerIdSchema.safeParse(req.params.id);
+      if (!id.success) throw new AppError('Unknown model provider.', 400);
+      return providers.update(id.data, req.body ?? {});
+    });
+  }
   app.get('/api/documents', async () => ({
     documents: await store.list(),
     warnings: store.warnings,

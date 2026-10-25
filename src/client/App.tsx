@@ -1,14 +1,25 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { DraftSession } from '../core/session';
-import type {
-  Draft,
-  DraftSummary,
-  ConnectionStatus,
-  WritingSettings,
+import { sentenceRange, type TextRange } from '../core/sentences';
+import {
+  MAX_REPHRASE_LENGTH,
+  type Draft,
+  type DraftSummary,
+  type ConnectionStatus,
+  type RephraseMode,
+  type WritingSettings,
 } from '../shared/contracts';
 import { api } from './api';
-import { Editor } from './Editor';
+import { Editor, type EditorHandle } from './Editor';
+import { RephraseMenu } from './RephraseMenu';
 import { Icon } from './icons';
+import { ProviderSettings } from './ProviderSettings';
 import { useAssistant } from './useAssistant';
 import { useTheme } from './useTheme';
 function remember(id: string) {
@@ -43,7 +54,10 @@ export default function App() {
   const [checking, setChecking] = useState(false),
     [deleting, setDeleting] = useState(false);
   const cursor = useRef(0),
+    selection = useRef<TextRange>({ from: 0, to: 0 }),
+    editor = useRef<EditorHandle>(null),
     fileInput = useRef<HTMLInputElement>(null);
+  const [rephraseRange, setRephraseRange] = useState<TextRange | null>(null);
   const { controller, suggestion } = useAssistant();
   const refresh = async () => {
     const result = await api.list();
@@ -223,12 +237,41 @@ export default function App() {
     setDeleting(false);
     setPanel(null);
   };
+  const openRephrase = () => {
+    const current = session.state.draft;
+    if (!current) return;
+    const range = sentenceRange(
+      current.text,
+      selection.current.from,
+      selection.current.to,
+    );
+    controller.dismiss();
+    if (!range) setNotice('Place the cursor in a sentence to rephrase it.');
+    else if (range.to - range.from > MAX_REPHRASE_LENGTH)
+      setNotice('Select up to about 6,000 characters to rephrase.');
+    else setRephraseRange(range);
+  };
+  const closeRephrase = useCallback(() => {
+    setRephraseRange(null);
+    editor.current?.focus();
+  }, []);
+  const pickRephrase = (mode: RephraseMode) => {
+    const range = rephraseRange;
+    // Refocus the editor before requesting, so its focus handling cannot clear the new preview.
+    closeRephrase();
+    if (range) controller.rephrase(mode, range);
+  };
   const words = draft?.text.trim() ? draft.text.trim().split(/\s+/u).length : 0;
+  const rewriting = !!suggestion.replace;
   const footer =
     suggestion.phase === 'ready'
-      ? 'Tab to accept · Shift + Tab for another'
+      ? rewriting
+        ? 'Tab to replace · Shift + Tab for another · Esc to keep'
+        : 'Tab to accept · Shift + Tab for another'
       : suggestion.phase === 'loading'
-        ? 'Finding the next words…'
+        ? rewriting
+          ? 'Rewriting…'
+          : 'Finding the next words…'
         : suggestion.phase === 'error'
           ? suggestion.message
           : !draft?.text
@@ -268,8 +311,8 @@ export default function App() {
             {connection === null
               ? 'Connecting'
               : connection.connected
-                ? 'Codex connected'
-                : 'Connect Codex'}
+                ? `${connection.providerName ?? 'Codex'} connected`
+                : `Connect ${connection.providerName ?? 'Codex'}`}
           </button>
           <button
             className="icon-button"
@@ -366,8 +409,10 @@ export default function App() {
               id={draft.id}
               text={draft.text}
               suggestion={suggestion}
-              onUpdate={(text, position, changed) => {
+              ref={editor}
+              onUpdate={(text, position, changed, range) => {
                 cursor.current = position;
+                selection.current = range;
                 if (changed && text !== session.state.draft?.text)
                   session.edit({ text });
                 const current = session.state.draft;
@@ -385,6 +430,7 @@ export default function App() {
               }}
               onAccept={() => controller.accept()}
               onRequest={(alternative) => controller.request(alternative)}
+              onRephraseMenu={openRephrase}
               onDismiss={() => controller.dismiss()}
               onBlur={() => {
                 void session.flush();
@@ -418,14 +464,33 @@ export default function App() {
                         : 'Unsaved changes'}
                 </span>
               </div>
-              <button
-                className="subtle-button"
-                aria-label="Export draft"
-                onClick={() => exportDraft(draft)}
-              >
-                <Icon name="download" size={15} />
-                Export
-              </button>
+              <div className="document-actions">
+                <button
+                  className="subtle-button"
+                  title="Rewrite the sentences at the cursor (Alt+R)"
+                  aria-haspopup="menu"
+                  aria-expanded={!!rephraseRange}
+                  // Keep the editor focused so its selection is not lost.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    rephraseRange ? closeRephrase() : openRephrase()
+                  }
+                >
+                  <Icon name="rephrase" size={15} />
+                  Rephrase
+                </button>
+                {rephraseRange && (
+                  <RephraseMenu onPick={pickRephrase} onClose={closeRephrase} />
+                )}
+                <button
+                  className="subtle-button"
+                  aria-label="Export draft"
+                  onClick={() => exportDraft(draft)}
+                >
+                  <Icon name="download" size={15} />
+                  Export
+                </button>
+              </div>
             </div>
           </article>
         ) : (
@@ -460,6 +525,9 @@ export default function App() {
           </span>
           <span>
             <kbd>Esc</kbd> dismiss
+          </span>
+          <span>
+            <kbd>Alt R</kbd> rephrase
           </span>
         </div>
       </footer>
@@ -595,6 +663,12 @@ export default function App() {
               <Icon name="close" />
             </button>
           </div>
+          <ProviderSettings
+            connection={connection}
+            checking={checking}
+            onCheck={() => void status()}
+            onChange={() => controller.dismiss()}
+          />
           {draft && (
             <div className="settings-fields">
               <label className="toggle-row">
@@ -680,51 +754,8 @@ export default function App() {
                   claims still need your review.
                 </small>
               </label>
-              <label>
-                Codex model
-                <select
-                  value={draft.settings.model}
-                  onChange={(e) => editSettings({ model: e.target.value })}
-                >
-                  <option value="">Account default</option>
-                  {connection?.models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
             </div>
           )}
-          <section className="account-card">
-            <div>
-              <span
-                className={'dot ' + (connection?.connected ? 'online' : '')}
-              />
-              <strong>
-                {connection?.connected
-                  ? 'Connected with ChatGPT'
-                  : 'Connect your ChatGPT account'}
-              </strong>
-            </div>
-            <p>{connection?.message ?? 'Checking your Codex connection…'}</p>
-            {!connection?.connected && (
-              <code>wsl -d Ubuntu -- /home/mr/.local/bin/codex login</code>
-            )}
-            <button
-              className="secondary-button"
-              disabled={checking}
-              onClick={() => void status()}
-            >
-              {checking ? 'Checking…' : 'Check connection'}
-            </button>
-            {connection?.connected && (
-              <small>
-                {connection.plan ? connection.plan.toUpperCase() + ' · ' : ''}
-                Uses your Codex allowance
-              </small>
-            )}
-          </section>
           <p className="local-note">
             Tip: <kbd>Ctrl Space</kbd> requests a suggestion at any time.
           </p>
