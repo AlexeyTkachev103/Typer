@@ -5,6 +5,21 @@ test.beforeEach(async ({ page }) => {
     page.getByRole('textbox', { name: 'Document text' }),
   ).toBeVisible();
 });
+test('shows Typer branding and WSL sign-in instructions', async ({ page }) => {
+  await page.route('**/api/status', (route) =>
+    route.fulfill({
+      json: { connected: false, models: [], message: 'Sign in' },
+    }),
+  );
+  await page.reload();
+  await expect(page).toHaveTitle('Typer — local AI writing editor');
+  await expect(page.getByText('Typer', { exact: true })).toBeVisible();
+  await expect(page.getByText('Sign in', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Review connection' }).click();
+  await expect(
+    page.getByText('Run codex login in your WSL terminal.'),
+  ).toBeVisible();
+});
 test('suggest, accept, undo, replace, dismiss, and keyboard escape', async ({
   page,
 }) => {
@@ -28,6 +43,42 @@ test('suggest, accept, undo, replace, dismiss, and keyboard escape', async ({
   await expect(page.locator('.ghost-text')).toHaveCount(0);
   await editor.press('Tab');
   await expect(editor).not.toBeFocused();
+});
+test.describe('suggestion actions on touch screens', () => {
+  test.use({ hasTouch: true, viewport: { width: 320, height: 720 } });
+
+  test('tries another, dismisses, and accepts an undoable suggestion', async ({
+    page,
+  }) => {
+    const editor = page.getByRole('textbox', { name: 'Document text' });
+    const actions = page.getByRole('group', { name: 'Suggestion actions' });
+    const accept = actions.getByRole('button', { name: 'Accept' });
+    const opening = 'A mobile opening.';
+    await page.getByRole('button', { name: 'Open library' }).tap();
+    await page.getByRole('button', { name: 'New draft', exact: true }).tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await editor.fill(opening);
+    await expect(accept).toBeVisible();
+    await expect(page.getByText('Suggestion ready')).toBeVisible();
+    await expect(page.getByText('Tab to accept')).toBeHidden();
+    await expect(accept).toHaveAccessibleDescription(/clear next step/);
+    const retry = actions.getByRole('button', { name: 'Try again' });
+    expect((await retry.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    await retry.tap();
+    await expect(accept).toHaveAccessibleDescription(/different approach/);
+    await actions.getByRole('button', { name: 'Dismiss' }).tap();
+    await expect(actions).toHaveCount(0);
+    await expect(editor).toHaveText(opening);
+    await expect(editor).toBeFocused();
+    await editor.press('Control+Space');
+    await accept.tap();
+    await expect(actions).toHaveCount(0);
+    await expect(editor).toContainText('This continuation develops');
+    await expect(editor).toBeFocused();
+    await editor.press('Control+z');
+    await expect(editor).toHaveText(opening);
+  });
 });
 test('cancels old suggestions, inserts at the cursor and preserves Markdown and suffix', async ({
   page,
@@ -69,6 +120,9 @@ test('autosaves, restores, manages drafts and exports/imports text', async ({
   await page.getByRole('button', { name: 'Open library' }).click();
   await page.getByRole('button', { name: 'New draft', exact: true }).click();
   await expect(page.getByLabel('Document title')).toHaveValue('Untitled draft');
+  await expect(editor.locator('.cm-placeholder')).toBeVisible();
+  await editor.press('Control+z');
+  await expect(editor.locator('.cm-placeholder')).toBeVisible();
   await page.getByRole('button', { name: 'Open library' }).click();
   await page.locator('input[type=file]').setInputFiles({
     name: 'Imported.txt',

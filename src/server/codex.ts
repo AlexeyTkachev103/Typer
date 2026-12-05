@@ -139,7 +139,7 @@ export class CodexProvider implements WritingProvider {
         });
         try {
           await rpc.call('initialize', {
-            clientInfo: { name: 'quill', title: 'Quill', version: '0.1.0' },
+            clientInfo: { name: 'typer', title: 'Typer', version: '0.1.0' },
             capabilities: { experimentalApi: true },
           });
           rpc.notify('initialized');

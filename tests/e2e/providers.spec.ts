@@ -13,17 +13,21 @@ test('switches to a custom provider, remembers it after reload, and never shows 
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Document text' });
   await expect(editor).toBeVisible();
-  const pill = page.locator('.connection-pill');
+  const status = page.getByRole('region', { name: 'Model provider' });
   // A select's accessible name also includes its selected option.
   const provider = page.getByRole('combobox', { name: /^Provider/ });
-  await expect(pill).toHaveText('Codex connected');
+  const connectionWarning = page.getByRole('button', {
+    name: 'Review connection',
+  });
+  await expect(connectionWarning).toHaveCount(0);
   await page.getByRole('button', { name: 'Writing settings' }).click();
+  await expect(status).toContainText('Connected with ChatGPT');
   await provider.selectOption('custom');
-  await expect(pill).toHaveText('Connect Custom');
+  await expect(status).toContainText('Connect Custom');
   await page.getByLabel('Base URL').fill('http://127.0.0.1:3101/v1');
   await page.getByLabel('API key').fill(FAKE_OPENAI_KEY);
   await page.getByRole('button', { name: 'Save and connect' }).click();
-  await expect(pill).toHaveText('Custom connected');
+  await expect(status).toContainText('Connected to Custom');
   await expect(page.getByLabel('API key')).toHaveValue('');
   const model = page.getByRole('combobox', { name: /^Model/ });
   await model.fill('fake-writer');
@@ -42,8 +46,9 @@ test('switches to a custom provider, remembers it after reload, and never shows 
   );
   await page.reload();
   await expect(editor).toBeVisible();
-  await expect(pill).toHaveText('Custom connected');
+  await expect(connectionWarning).toHaveCount(0);
   await page.getByRole('button', { name: 'Writing settings' }).click();
+  await expect(status).toContainText('Connected to Custom');
   await expect(provider).toHaveValue('custom');
   await expect(model).toHaveValue('fake-writer');
   await expect(page.getByLabel('Base URL')).toHaveValue(
@@ -54,7 +59,7 @@ test('switches to a custom provider, remembers it after reload, and never shows 
   await expect(key).toHaveAttribute('placeholder', /Saved …0042/);
   expect(await page.content()).not.toContain(FAKE_OPENAI_KEY);
   await provider.selectOption('codex');
-  await expect(pill).toHaveText('Codex connected');
+  await expect(status).toContainText('Connected with ChatGPT');
   await page.keyboard.press('Escape');
   await editor.press('Control+End');
   await editor.press('Control+Space');

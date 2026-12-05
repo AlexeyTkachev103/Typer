@@ -70,6 +70,16 @@ test('expands a selection to full sentences, offers another version, and Esc kee
     0,
   );
   await expect(editor).toHaveText(original);
+  await editor.press('Alt+r');
+  await page.keyboard.press('5');
+  const actions = page.getByRole('group', { name: 'Suggestion actions' });
+  await actions.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(marked(page)).toBe('First sentence. Second one here.');
+  await actions.getByRole('button', { name: 'Replace' }).click();
+  await expect(editor).toHaveText(
+    'Another grammar rewrite of the passage. Third.',
+  );
+  await expect(editor).toBeFocused();
 });
 test('typing during a rewrite cancels it and Esc closes the menu', async ({
   page,

@@ -1,4 +1,4 @@
-# Quill development
+# Typer development
 
 - Keep all Git, source, npm, and test operations inside Ubuntu WSL.
 - Keep this a local personal browser editor. Codex's ChatGPT login is the default provider; OpenAI-compatible API providers are explicit opt-in choices in Writing settings.

@@ -24,7 +24,7 @@ export function useAssistant() {
                 type: 'error',
                 requestId: request.requestId,
                 revision: request.revision,
-                message: 'Connecting to Quill. Try again in a moment.',
+                message: 'Connecting to Typer. Try again in a moment.',
               }),
             );
         },

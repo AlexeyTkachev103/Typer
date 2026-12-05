@@ -22,9 +22,11 @@ import {
 import { markdown } from '@codemirror/lang-markdown';
 import type { SuggestionState } from '../core/suggestions';
 import type { TextRange } from '../core/sentences';
-export type EditorHandle = { focus: () => void };
+export type EditorHandle = {
+  focus: () => void;
+  acceptSuggestion: () => void;
+};
 type Props = {
-  id: string;
   text: string;
   suggestion: SuggestionState;
   onUpdate: (
@@ -37,7 +39,6 @@ type Props = {
   onRequest: (alternative: boolean) => void;
   onRephraseMenu: () => void;
   onDismiss: () => void;
-  onBlur: () => void;
   ref?: Ref<EditorHandle>;
 };
 type GhostValue = { text: string; cursor: number; replace?: TextRange };
@@ -111,6 +112,19 @@ const selectionOf = (state: EditorState) => ({
   from: state.selection.main.from,
   to: state.selection.main.to,
 });
+function applySuggestion(view: EditorView, accept: Props['onAccept']) {
+  const accepted = accept();
+  if (!accepted) return false;
+  view.dispatch({
+    changes: { from: accepted.from, to: accepted.to, insert: accepted.text },
+    selection: { anchor: accepted.from + accepted.text.length },
+    annotations: [
+      Transaction.userEvent.of('input.complete'),
+      isolateHistory.of('full'),
+    ],
+  });
+  return true;
+}
 export function Editor(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -118,6 +132,9 @@ export function Editor(props: Props) {
   latest.current = props;
   useImperativeHandle(props.ref, () => ({
     focus: () => view.current?.focus(),
+    acceptSuggestion: () => {
+      if (view.current) applySuggestion(view.current, latest.current.onAccept);
+    },
   }));
   useLayoutEffect(() => {
     if (!host.current) return;
@@ -137,7 +154,7 @@ export function Editor(props: Props) {
             'aria-multiline': 'true',
             spellcheck: 'true',
           }),
-          placeholder('Start with a thought. See where it takes you.'),
+          placeholder('Start writing…'),
           keymap.of([
             {
               key: 'Escape',
@@ -154,25 +171,10 @@ export function Editor(props: Props) {
                   leaveOnTab = false;
                   return false;
                 }
-                const accepted = latest.current.onAccept();
-                if (accepted) {
-                  v.dispatch({
-                    changes: {
-                      from: accepted.from,
-                      to: accepted.to,
-                      insert: accepted.text,
-                    },
-                    selection: {
-                      anchor: accepted.from + accepted.text.length,
-                    },
-                    annotations: [
-                      Transaction.userEvent.of('input.complete'),
-                      isolateHistory.of('full'),
-                    ],
-                  });
-                  return true;
-                }
-                return latest.current.suggestion.phase === 'loading';
+                return (
+                  applySuggestion(v, latest.current.onAccept) ||
+                  latest.current.suggestion.phase === 'loading'
+                );
               },
             },
             {
@@ -222,11 +224,6 @@ export function Editor(props: Props) {
               );
               return false;
             },
-            blur: () => {
-              latest.current.onDismiss();
-              latest.current.onBlur();
-              return false;
-            },
           }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet) {
@@ -253,7 +250,7 @@ export function Editor(props: Props) {
       view.current = null;
       editor.destroy();
     };
-  }, [props.id]);
+  }, []);
   useLayoutEffect(() => {
     const editor = view.current;
     if (!editor) return;

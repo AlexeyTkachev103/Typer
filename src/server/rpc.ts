@@ -38,7 +38,7 @@ export class RpcClient extends EventEmitter implements RpcPort {
           id: message.id,
           error: {
             code: -32601,
-            message: 'Quill does not execute tool or approval requests.',
+            message: 'Typer does not execute tool or approval requests.',
           },
         });
         this.emit('blockedRequest', message.method);

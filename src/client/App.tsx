@@ -73,7 +73,7 @@ export default function App() {
       setConnection({
         connected: false,
         message:
-          'The local service is unavailable. Check that Quill is running in WSL.',
+          'The local service is unavailable. Check that Typer is running in WSL.',
         models: [],
       });
     } finally {
@@ -263,30 +263,27 @@ export default function App() {
   };
   const words = draft?.text.trim() ? draft.text.trim().split(/\s+/u).length : 0;
   const rewriting = !!suggestion.replace;
-  const footer =
+  const suggestionMessage =
     suggestion.phase === 'ready'
       ? rewriting
-        ? 'Tab to replace · Shift + Tab for another · Esc to keep'
-        : 'Tab to accept · Shift + Tab for another'
+        ? 'Tab to replace'
+        : 'Tab to accept'
       : suggestion.phase === 'loading'
         ? rewriting
           ? 'Rewriting…'
-          : 'Finding the next words…'
-        : suggestion.phase === 'error'
-          ? suggestion.message
-          : !draft?.text
-            ? 'Your next idea starts here.'
-            : 'A little space for your next thought.';
+          : 'Writing a suggestion…'
+        : suggestion.message;
+  const runPreviewAction = (action: () => void) => {
+    // Return focus before the action hides the button that was pressed.
+    editor.current?.focus();
+    action();
+  };
   return (
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-symbol">
-            <Icon name="quill" size={25} />
-          </span>
-          <span>Quill</span>
-          <span className="brand-rule" />
-          <span className="tagline">Room to think.</span>
+          <Icon name="quill" size={20} />
+          <span>Typer</span>
         </div>
         <nav className="top-actions" aria-label="Workspace">
           <button
@@ -302,17 +299,17 @@ export default function App() {
             <span>Library</span>
           </button>
           <button
-            className="connection-pill"
-            onClick={() => setPanel('settings')}
+            className="text-button"
+            aria-label="Writing settings"
+            aria-expanded={panel === 'settings'}
+            title="Writing settings"
+            onClick={() => {
+              controller.dismiss();
+              setPanel(panel === 'settings' ? null : 'settings');
+            }}
           >
-            <span
-              className={'dot ' + (connection?.connected ? 'online' : '')}
-            />
-            {connection === null
-              ? 'Connecting'
-              : connection.connected
-                ? `${connection.providerName ?? 'Codex'} connected`
-                : `Connect ${connection.providerName ?? 'Codex'}`}
+            <Icon name="settings" />
+            <span>Settings</span>
           </button>
           <button
             className="icon-button"
@@ -325,21 +322,24 @@ export default function App() {
             }
             onClick={toggleTheme}
           >
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />
-          </button>
-          <button
-            className="icon-button"
-            aria-label="Writing settings"
-            aria-expanded={panel === 'settings'}
-            onClick={() => {
-              controller.dismiss();
-              setPanel(panel === 'settings' ? null : 'settings');
-            }}
-          >
-            <Icon name="settings" size={20} />
+            <Icon name={theme === 'dark' ? 'sun' : 'moon'} />
           </button>
         </nav>
       </header>
+      {connection && !connection.connected && !checking && (
+        <div className="notice connection-notice" inert={!!panel}>
+          <span role="status">{connection.message}</span>
+          <button
+            className="text-button"
+            onClick={() => {
+              controller.dismiss();
+              setPanel('settings');
+            }}
+          >
+            Review connection
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="notice" role="status">
           <span>{notice}</span>
@@ -381,16 +381,6 @@ export default function App() {
       <main className="workspace" inert={!!panel}>
         {draft ? (
           <article className="writing-page">
-            <div className="document-meta">
-              <span className="tiny-rule" />
-              <span>
-                {draft.settings.style === 'academic'
-                  ? 'Academic writing'
-                  : 'General writing'}
-              </span>
-              <span className="meta-divider">/</span>
-              <span>Personal draft</span>
-            </div>
             <input
               className="document-title"
               aria-label="Document title"
@@ -403,56 +393,106 @@ export default function App() {
                 void session.flush();
               }}
             />
-            <div className="page-rule" />
-            <Editor
-              key={draft.id}
-              id={draft.id}
-              text={draft.text}
-              suggestion={suggestion}
-              ref={editor}
-              onUpdate={(text, position, changed, range) => {
-                cursor.current = position;
-                selection.current = range;
-                if (changed && text !== session.state.draft?.text)
-                  session.edit({ text });
-                const current = session.state.draft;
-                if (current)
-                  controller.update(
-                    {
-                      documentId: current.id,
-                      revision: session.state.editRevision,
-                      text,
-                      cursor: position,
-                      settings: current.settings,
-                    },
-                    changed,
-                  );
-              }}
-              onAccept={() => controller.accept()}
-              onRequest={(alternative) => controller.request(alternative)}
-              onRephraseMenu={openRephrase}
-              onDismiss={() => controller.dismiss()}
-              onBlur={() => {
+            <div
+              onBlur={(event) => {
+                // Preview controls are part of the editor's focus area.
+                if (event.currentTarget.contains(event.relatedTarget)) return;
+                controller.dismiss();
                 void session.flush();
               }}
-            />
-            {!draft.text && (
-              <div className="empty-hint">
-                <span className="hint-mark">✧</span>
-                <p>
-                  Keep your train of thought.
-                  <br />
-                  <span>
-                    Pause as you write. Quill will suggest what could come next.
-                  </span>
-                </p>
+            >
+              <Editor
+                key={draft.id}
+                text={draft.text}
+                suggestion={suggestion}
+                ref={editor}
+                onUpdate={(text, position, changed, range) => {
+                  cursor.current = position;
+                  selection.current = range;
+                  if (changed && text !== session.state.draft?.text)
+                    session.edit({ text });
+                  const current = session.state.draft;
+                  if (current)
+                    controller.update(
+                      {
+                        documentId: current.id,
+                        revision: session.state.editRevision,
+                        text,
+                        cursor: position,
+                        settings: current.settings,
+                      },
+                      changed,
+                    );
+                }}
+                onAccept={() => controller.accept()}
+                onRequest={(alternative) => controller.request(alternative)}
+                onRephraseMenu={openRephrase}
+                onDismiss={() => controller.dismiss()}
+              />
+              <div className="suggestion-row">
+                <div
+                  className={'suggestion-status ' + suggestion.phase}
+                  data-testid="suggestion-status"
+                  role="status"
+                >
+                  {suggestion.phase === 'ready' ? (
+                    <>
+                      <span className="keyboard-hint">{suggestionMessage}</span>
+                      <span className="touch-hint">
+                        {rewriting ? 'Rewrite ready' : 'Suggestion ready'}
+                      </span>
+                    </>
+                  ) : (
+                    suggestionMessage
+                  )}
+                </div>
+                {suggestion.phase === 'ready' && (
+                  <div
+                    className="suggestion-actions"
+                    role="group"
+                    aria-label="Suggestion actions"
+                    // Some browsers blur the editor without focusing a tapped button.
+                    onPointerDown={(event) => event.preventDefault()}
+                  >
+                    <span id="suggestion-preview" className="visually-hidden">
+                      {suggestion.text}
+                    </span>
+                    <button
+                      className="text-button accept-button"
+                      aria-describedby="suggestion-preview"
+                      onClick={() =>
+                        runPreviewAction(() =>
+                          editor.current?.acceptSuggestion(),
+                        )
+                      }
+                    >
+                      {rewriting ? 'Replace' : 'Accept'}
+                    </button>
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        runPreviewAction(() => controller.request(true))
+                      }
+                    >
+                      Try again
+                    </button>
+                    <button
+                      className="text-button"
+                      onClick={() =>
+                        runPreviewAction(() => controller.dismiss())
+                      }
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
+            </div>
             <div className="document-bottom">
               <span>
                 {words.toLocaleString()} {words === 1 ? 'word' : 'words'}
               </span>
-              <div>
+              <div className="draft-save-status">
                 <span className={'save-indicator ' + state.phase} />
                 <span data-testid="save-status">
                   {state.phase === 'saved'
@@ -501,36 +541,6 @@ export default function App() {
           </div>
         )}
       </main>
-      <footer className="statusbar">
-        <div
-          className={'suggestion-status ' + suggestion.phase}
-          data-testid="suggestion-status"
-          role="status"
-        >
-          <span
-            className={
-              suggestion.phase === 'loading' ? 'thinking-dot' : 'small-star'
-            }
-          >
-            {suggestion.phase === 'loading' ? '' : '✧'}
-          </span>
-          {footer}
-        </div>
-        <div className="shortcut-legend">
-          <span>
-            <kbd>Tab</kbd> accept
-          </span>
-          <span>
-            <kbd>⇧ Tab</kbd> another
-          </span>
-          <span>
-            <kbd>Esc</kbd> dismiss
-          </span>
-          <span>
-            <kbd>Alt R</kbd> rephrase
-          </span>
-        </div>
-      </footer>
       {panel && (
         <button
           className="panel-backdrop"
@@ -546,10 +556,7 @@ export default function App() {
           aria-label="Draft library"
         >
           <div className="drawer-heading">
-            <div>
-              <span className="eyebrow">YOUR WORKSPACE</span>
-              <h2>Library</h2>
-            </div>
+            <h2>Library</h2>
             <button
               className="icon-button"
               aria-label="Close library"
@@ -635,11 +642,7 @@ export default function App() {
             >
               Export as plain text
             </button>
-            <p className="local-note">
-              Saved on this computer.
-              <br />
-              Export a copy whenever you need one.
-            </p>
+            <p className="local-note">Drafts are saved on this computer.</p>
           </div>
         </aside>
       )}
@@ -651,10 +654,7 @@ export default function App() {
           aria-label="Writing settings panel"
         >
           <div className="drawer-heading">
-            <div>
-              <span className="eyebrow">A LITTLE DIRECTION</span>
-              <h2>Writing settings</h2>
-            </div>
+            <h2>Writing settings</h2>
             <button
               className="icon-button"
               aria-label="Close settings"
@@ -689,7 +689,7 @@ export default function App() {
                 <textarea
                   rows={8}
                   maxLength={30000}
-                  placeholder="Describe the role, tone, and writing rules Quill should follow."
+                  placeholder="Describe the role, tone, and writing rules Typer should follow."
                   value={draft.settings.rolePrompt}
                   onChange={(e) => editSettings({ rolePrompt: e.target.value })}
                 />
@@ -750,7 +750,7 @@ export default function App() {
                   onChange={(e) => editSettings({ notes: e.target.value })}
                 />
                 <small>
-                  Quill uses these notes as context. References and scientific
+                  Typer uses these notes as context. References and scientific
                   claims still need your review.
                 </small>
               </label>

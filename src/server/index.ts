@@ -27,7 +27,7 @@ const app = await createApp({
   staticDir: existsSync('dist/index.html') ? resolve('dist') : undefined,
 });
 await app.listen({ host: 'localhost', port });
-console.log(`Quill is ready at http://localhost:${port}`);
+console.log(`Typer is ready at http://localhost:${port}`);
 for (const signal of ['SIGINT', 'SIGTERM'] as const)
   process.once(signal, () => {
     void app.close().then(() => process.exit(0));

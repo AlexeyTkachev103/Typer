@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react';
 const paths = {
   moon: <path d="M20.8 13.1A9 9 0 0 1 10.9 3.2 9 9 0 1 0 20.8 13.1Z" />,
   sun: (
@@ -58,11 +57,9 @@ const paths = {
 export function Icon({
   name,
   size = 18,
-  style,
 }: {
   name: keyof typeof paths;
   size?: number;
-  style?: CSSProperties;
 }) {
   return (
     <svg
@@ -75,7 +72,6 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={style}
     >
       {paths[name]}
     </svg>

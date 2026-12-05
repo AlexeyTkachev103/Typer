@@ -258,7 +258,9 @@ export function ProviderSettings({
         </div>
         <p>{current?.message ?? 'Checking your connection…'}</p>
         {isCodex && current && !current.connected && (
-          <code>wsl -d Ubuntu -- /home/mr/.local/bin/codex login</code>
+          <p>
+            Run <code>codex login</code> in your WSL terminal.
+          </p>
         )}
         <button
           className="secondary-button"
