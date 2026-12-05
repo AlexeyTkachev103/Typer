@@ -2,6 +2,7 @@
   "name": "typer",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k \"NODE_ENV=development tsx watch src/server/index.ts\" \"vite --host 127.0.0.1\"",

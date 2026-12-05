@@ -54,3 +54,7 @@ npm test
 npx playwright install chromium
 npm run test:e2e
 ```
+
+## License
+
+Typer is licensed under the [MIT License](LICENSE).
