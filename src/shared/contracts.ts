@@ -92,6 +92,7 @@ export type ModelOption = {
 export type ConnectionStatus = {
   connected: boolean;
   message: string;
+  loginRequired?: boolean;
   plan?: string;
   models: ModelOption[];
   limits?: unknown;

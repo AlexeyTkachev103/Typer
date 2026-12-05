@@ -11,8 +11,23 @@ class FakeRpc extends EventEmitter {
   calls: { method: string; params: any }[] = [];
   mode = 'success';
   closed = false;
-  async call(method: string, params: any = {}): Promise<any> {
+  async call(
+    method: string,
+    params: any = {},
+    signal?: AbortSignal,
+  ): Promise<any> {
     this.calls.push({ method, params });
+    if (
+      (method === 'model/list' && this.mode === 'stall-models') ||
+      (method === 'account/rateLimits/read' && this.mode === 'stall-limits')
+    )
+      return new Promise((_, reject) => {
+        if (signal?.aborted) reject(signal.reason);
+        else
+          signal?.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+      });
     if (method === 'account/rateLimits/read' && this.mode === 'invalidate')
       this.mode = 'auth';
     if (method === 'account/read')
@@ -91,12 +106,17 @@ const request = {
   cursor: 6,
   settings: defaultSettings,
 };
-function setup(mode = 'success', timeout = 300) {
+function setup(mode = 'success', timeout = 300, statusTimeout?: number) {
   const rpc = new FakeRpc();
   rpc.mode = mode;
   return {
     rpc,
-    provider: new CodexProvider(() => rpc as any, '/tmp', timeout),
+    provider: new CodexProvider(
+      () => rpc as any,
+      '/tmp',
+      timeout,
+      statusTimeout,
+    ),
   };
 }
 it('uses ChatGPT, fresh ephemeral read-only contexts and low effort', async () => {
@@ -188,8 +208,32 @@ it('resolves a native WSL Codex executable outside the inherited PATH', async ()
 
 it('reports invalidated credentials and resets the process for a fresh login', async () => {
   const { rpc, provider } = setup('invalidate');
-  expect((await provider.status()).connected).toBe(false);
+  expect(await provider.status()).toMatchObject({
+    connected: false,
+    loginRequired: true,
+  });
   expect(rpc.closed).toBe(true);
+  await provider.close();
+});
+
+it('times out a stalled connection check and can retry without closing Codex', async () => {
+  const { rpc, provider } = setup('stall-models', 300, 75);
+  expect(await provider.status()).toMatchObject({
+    connected: false,
+    message: expect.stringMatching(/did not respond in time/),
+  });
+  expect(rpc.closed).toBe(false);
+  rpc.mode = 'success';
+  expect(await provider.status()).toMatchObject({ connected: true });
+  await provider.close();
+});
+
+it('does not require a response from the optional quota lookup', async () => {
+  const { provider } = setup('stall-limits');
+  expect(await provider.status()).toMatchObject({
+    connected: true,
+    limits: null,
+  });
   await provider.close();
 });
 

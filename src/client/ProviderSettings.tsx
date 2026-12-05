@@ -88,6 +88,29 @@ export function ProviderSettings({
   const models = current?.models ?? [];
   const isCodex = (active?.id ?? connection?.provider ?? 'codex') === 'codex';
   const providerName = active?.name ?? connection?.providerName ?? 'Codex';
+  const feedback = checking
+    ? {
+        kind: 'pending',
+        title: 'Checking connection…',
+        detail: `Waiting for ${providerName}.`,
+      }
+    : !current
+      ? {
+          kind: 'idle',
+          title: 'Connection not checked',
+          detail: 'Check the connection to see its status.',
+        }
+      : current.connected
+        ? {
+            kind: 'success',
+            title: 'Connection successful',
+            detail: current.message,
+          }
+        : {
+            kind: 'failure',
+            title: 'Connection failed',
+            detail: current.message,
+          };
   return (
     <section className="provider-settings" aria-label="Model provider">
       <h3 className="section-heading">Model provider</h3>
@@ -243,25 +266,7 @@ export function ProviderSettings({
           {message}
         </p>
       )}
-      <section className="account-card">
-        <div>
-          <span className={'dot ' + (current?.connected ? 'online' : '')} />
-          <strong>
-            {isCodex
-              ? current?.connected
-                ? 'Connected with ChatGPT'
-                : 'Connect your ChatGPT account'
-              : current?.connected
-                ? `Connected to ${providerName}`
-                : `Connect ${providerName}`}
-          </strong>
-        </div>
-        <p>{current?.message ?? 'Checking your connection…'}</p>
-        {isCodex && current && !current.connected && (
-          <p>
-            Run <code>codex login</code> in your WSL terminal.
-          </p>
-        )}
+      <section className="account-card" aria-label="Connection check">
         <button
           className="secondary-button"
           disabled={checking}
@@ -269,7 +274,20 @@ export function ProviderSettings({
         >
           {checking ? 'Checking…' : 'Check connection'}
         </button>
-        {current?.connected && (
+        <div
+          className={`connection-feedback ${feedback.kind}`}
+          role="status"
+          aria-atomic="true"
+        >
+          <strong>{feedback.title}</strong>
+          <p>{feedback.detail}</p>
+          {isCodex && feedback.kind === 'failure' && current?.loginRequired && (
+            <p>
+              Run <code>codex login</code> in your WSL terminal.
+            </p>
+          )}
+        </div>
+        {!checking && current?.connected && (
           <small>
             {isCodex
               ? (current.plan ? current.plan.toUpperCase() + ' · ' : '') +

@@ -7,13 +7,47 @@ test.afterAll(async ({ request }) => {
     data: { activate: true },
   });
 });
+test('a stalled connection check shows a timeout and allows a retry', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Writing settings' }).click();
+  const connection = page.getByRole('region', { name: 'Connection check' });
+  const result = connection.getByRole('status');
+  const check = connection.getByRole('button', { name: 'Check connection' });
+  await expect(result).toContainText('Connection successful');
+  const statusUrl = '**/api/status';
+  // Leave the request pending as if the local service held the connection open.
+  await page.route(statusUrl, () => {});
+  await Promise.all([page.waitForRequest(statusUrl), check.click()]);
+  await expect(
+    connection.getByRole('button', { name: 'Checking…', exact: true }),
+  ).toBeDisabled();
+  await expect(result).toContainText('Checking connection…');
+  await expect(result).not.toContainText('Connection successful');
+  await page.clock.fastForward(19_000);
+  await expect(result).toContainText('Connection failed');
+  await expect(result).toContainText(
+    'The connection check timed out. Try again.',
+  );
+  await expect(result).not.toContainText('codex login');
+  await expect(check).toBeEnabled();
+  await page.unroute(statusUrl);
+  await check.click();
+  await expect(result).toContainText('Connection successful');
+  await expect(result).not.toContainText('Connection failed');
+});
+
 test('switches to a custom provider, remembers it after reload, and never shows the key', async ({
   page,
 }) => {
   await page.goto('/');
   const editor = page.getByRole('textbox', { name: 'Document text' });
   await expect(editor).toBeVisible();
-  const status = page.getByRole('region', { name: 'Model provider' });
+  const status = page
+    .getByRole('region', { name: 'Connection check' })
+    .getByRole('status');
   // A select's accessible name also includes its selected option.
   const provider = page.getByRole('combobox', { name: /^Provider/ });
   const connectionWarning = page.getByRole('button', {
@@ -21,9 +55,10 @@ test('switches to a custom provider, remembers it after reload, and never shows 
   });
   await expect(connectionWarning).toHaveCount(0);
   await page.getByRole('button', { name: 'Writing settings' }).click();
-  await expect(status).toContainText('Connected with ChatGPT');
+  await expect(status).toContainText('Connection successful');
   await provider.selectOption('custom');
-  await expect(status).toContainText('Connect Custom');
+  await expect(status).toContainText('Connection failed');
+  await expect(status).toContainText('Enter a base URL for Custom');
   await page.getByLabel('Base URL').fill('http://127.0.0.1:3101/v1');
   await page.getByLabel('API key').fill(FAKE_OPENAI_KEY);
   await page.getByRole('button', { name: 'Save and connect' }).click();
@@ -59,7 +94,8 @@ test('switches to a custom provider, remembers it after reload, and never shows 
   await expect(key).toHaveAttribute('placeholder', /Saved …0042/);
   expect(await page.content()).not.toContain(FAKE_OPENAI_KEY);
   await provider.selectOption('codex');
-  await expect(status).toContainText('Connected with ChatGPT');
+  await expect(status).toContainText('Connection successful');
+  await expect(status).toContainText('Test connection');
   await page.keyboard.press('Escape');
   await editor.press('Control+End');
   await editor.press('Control+Space');

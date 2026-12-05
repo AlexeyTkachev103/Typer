@@ -12,8 +12,10 @@ export async function request<T>(
   path: string,
   method = 'GET',
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch('/api' + path, {
+    signal,
     method,
     headers:
       body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -45,7 +47,8 @@ export const api = {
     request<void>('/documents/' + draft.id, 'DELETE', {
       expectedRevision: draft.revision,
     }),
-  status: () => request<ConnectionStatus>('/status'),
+  status: (signal: AbortSignal) =>
+    request<ConnectionStatus>('/status', 'GET', undefined, signal),
   providers: () => request<ProvidersState>('/providers'),
   updateProvider: (id: ProviderId, patch: ProviderUpdate) =>
     request<ProvidersState>('/providers/' + id, 'PUT', patch),

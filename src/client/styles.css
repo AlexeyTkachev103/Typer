@@ -284,7 +284,6 @@ button svg {
   position: relative;
 }
 .save-indicator,
-.dot,
 .selected-dot {
   width: 0.4375rem;
   height: 0.4375rem;
@@ -293,8 +292,7 @@ button svg {
   background: var(--success);
 }
 .save-indicator.unsaved,
-.save-indicator.saving,
-.dot:not(.online) {
+.save-indicator.saving {
   background: var(--warning);
 }
 .save-indicator.error {
@@ -580,15 +578,27 @@ kbd {
   padding: 0.75rem;
   font-size: var(--ui-size);
 }
-.account-card > div {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.account-card p {
-  margin: 0.5rem 0;
-  color: var(--muted);
+.connection-feedback {
+  --outcome: var(--muted);
+  margin-block-start: 0.75rem;
+  padding: 0.625rem 0.75rem;
+  border-inline-start: 0.1875rem solid var(--outcome);
+  border-radius: 0.25rem;
+  background: var(--panel);
   overflow-wrap: anywhere;
+}
+.connection-feedback.success {
+  --outcome: var(--success);
+}
+.connection-feedback.failure {
+  --outcome: var(--danger);
+}
+.connection-feedback strong {
+  color: var(--outcome);
+}
+.connection-feedback p {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
 }
 .account-card code {
   user-select: all;

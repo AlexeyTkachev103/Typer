@@ -8,7 +8,12 @@ test.beforeEach(async ({ page }) => {
 test('shows Typer branding and WSL sign-in instructions', async ({ page }) => {
   await page.route('**/api/status', (route) =>
     route.fulfill({
-      json: { connected: false, models: [], message: 'Sign in' },
+      json: {
+        connected: false,
+        loginRequired: true,
+        models: [],
+        message: 'Sign in',
+      },
     }),
   );
   await page.reload();
@@ -16,9 +21,11 @@ test('shows Typer branding and WSL sign-in instructions', async ({ page }) => {
   await expect(page.getByText('Typer', { exact: true })).toBeVisible();
   await expect(page.getByText('Sign in', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Review connection' }).click();
-  await expect(
-    page.getByText('Run codex login in your WSL terminal.'),
-  ).toBeVisible();
+  const result = page
+    .getByRole('region', { name: 'Connection check' })
+    .getByRole('status');
+  await expect(result).toContainText('Connection failed');
+  await expect(result).toContainText('Run codex login in your WSL terminal.');
 });
 test('suggest, accept, undo, replace, dismiss, and keyboard escape', async ({
   page,

@@ -53,6 +53,7 @@ export default function App() {
     [connection, setConnection] = useState<ConnectionStatus | null>(null);
   const [checking, setChecking] = useState(false),
     [deleting, setDeleting] = useState(false);
+  const statusCheck = useRef<AbortController | null>(null);
   const cursor = useRef(0),
     selection = useRef<TextRange>({ from: 0, to: 0 }),
     editor = useRef<EditorHandle>(null),
@@ -66,18 +67,36 @@ export default function App() {
     return result.documents;
   };
   const status = async () => {
+    statusCheck.current?.abort();
+    const check = new AbortController();
+    statusCheck.current = check;
+    const timeout = setTimeout(
+      () =>
+        check.abort(
+          new DOMException('Connection check timed out.', 'TimeoutError'),
+        ),
+      18_000,
+    );
     setChecking(true);
     try {
-      setConnection(await api.status());
+      const result = await api.status(check.signal);
+      if (statusCheck.current === check) setConnection(result);
     } catch {
+      if (statusCheck.current !== check) return;
       setConnection({
         connected: false,
         message:
-          'The local service is unavailable. Check that Typer is running in WSL.',
+          check.signal.reason?.name === 'TimeoutError'
+            ? 'The connection check timed out. Try again.'
+            : 'The local service is unavailable. Check that Typer is running in WSL.',
         models: [],
       });
     } finally {
-      setChecking(false);
+      clearTimeout(timeout);
+      if (statusCheck.current === check) {
+        statusCheck.current = null;
+        setChecking(false);
+      }
     }
   };
   const act = (fn: () => Promise<unknown>) => {
@@ -153,6 +172,8 @@ export default function App() {
     document.addEventListener('visibilitychange', visibility);
     return () => {
       active = false;
+      statusCheck.current?.abort();
+      statusCheck.current = null;
       session.dispose();
       window.removeEventListener('beforeunload', beforeUnload);
       document.removeEventListener('visibilitychange', visibility);

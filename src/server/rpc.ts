@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 export interface RpcPort extends EventEmitter {
-  call(method: string, params?: unknown): Promise<any>;
+  call(method: string, params?: unknown, signal?: AbortSignal): Promise<any>;
   notify(method: string, params?: unknown): void;
   close(): Promise<void>;
 }
@@ -15,7 +15,7 @@ export class RpcClient extends EventEmitter implements RpcPort {
     {
       resolve: (v: any) => void;
       reject: (e: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
+      cleanup: () => void;
     }
   >();
   constructor(
@@ -47,7 +47,7 @@ export class RpcClient extends EventEmitter implements RpcPort {
       if (message.id !== undefined) {
         const p = this.pending.get(message.id);
         if (!p) return;
-        clearTimeout(p.timer);
+        p.cleanup();
         this.pending.delete(message.id);
         if (message.error)
           p.reject(new Error(message.error.message || 'Codex request failed.'));
@@ -75,16 +75,32 @@ export class RpcClient extends EventEmitter implements RpcPort {
   private write(value: unknown) {
     if (!this.stopped) this.child.stdin.write(JSON.stringify(value) + '\n');
   }
-  call(method: string, params: unknown = {}): Promise<any> {
+  call(
+    method: string,
+    params: unknown = {},
+    signal?: AbortSignal,
+  ): Promise<any> {
     if (this.stopped)
       return Promise.reject(new Error('Codex connection stopped.'));
+    if (signal?.aborted) return Promise.reject(signal.reason);
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
+      const cleanup = () => {
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', abort);
+      };
+      const stop = (error: unknown) => {
+        cleanup();
         this.pending.delete(id);
-        reject(new Error('Codex request timed out.'));
-      }, this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+        reject(error);
+      };
+      const abort = () => stop(signal?.reason);
+      const timer = setTimeout(
+        () => stop(new Error('Codex request timed out.')),
+        this.timeoutMs,
+      );
+      this.pending.set(id, { resolve, reject, cleanup });
+      signal?.addEventListener('abort', abort, { once: true });
       this.write({ id, method, params });
     });
   }
@@ -95,7 +111,7 @@ export class RpcClient extends EventEmitter implements RpcPort {
     if (this.stopped) return;
     this.stopped = true;
     for (const p of this.pending.values()) {
-      clearTimeout(p.timer);
+      p.cleanup();
       p.reject(error);
     }
     this.pending.clear();

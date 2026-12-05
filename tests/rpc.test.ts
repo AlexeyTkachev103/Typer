@@ -29,6 +29,19 @@ describe('JSONL transport', () => {
     await expect(c.call('crash')).rejects.toThrow('stopped');
     await c.close();
   });
+  it('cancels a pending check without interrupting other RPC calls', async () => {
+    const c = client();
+    try {
+      const check = new AbortController();
+      const stalled = c.call('stall', {}, check.signal);
+      const echo = c.call('echo', { word: 'hello' });
+      check.abort();
+      await expect(stalled).rejects.toMatchObject({ name: 'AbortError' });
+      await expect(echo).resolves.toEqual({ word: 'hello' });
+    } finally {
+      await c.close();
+    }
+  });
   it('rejects server requests instead of executing them', async () => {
     const c = client();
     expect(await c.call('ask-tool')).toMatchObject({ error: { code: -32601 } });
