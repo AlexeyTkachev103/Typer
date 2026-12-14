@@ -3,5 +3,7 @@ dist
 node_modules
 data
 .runtime
+/private/
+/.typer-import-*/
 playwright-report
 test-results

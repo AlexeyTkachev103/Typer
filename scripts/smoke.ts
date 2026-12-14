@@ -1,15 +1,15 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createCodexProvider, publicError } from '../src/server/codex';
 import { ProviderConfigStore } from '../src/server/providerConfig';
 import { ProviderRouter } from '../src/server/providerRouter';
+import { prepareUserData } from '../src/server/userData';
 import { AppError, defaultSettings } from '../src/shared/contracts';
 // Smoke-tests whichever provider is selected in Writing settings.
+const { configDir, runtimeDir } = await prepareUserData();
 const provider = new ProviderRouter(
-  await createCodexProvider(resolve('.runtime')),
-  new ProviderConfigStore(
-    join(resolve(process.env.QUILL_DATA_DIR ?? 'data'), 'config'),
-  ),
+  await createCodexProvider(runtimeDir),
+  new ProviderConfigStore(configDir),
 );
 let report: Record<string, unknown> = {
   status: 'blocked',
@@ -55,10 +55,10 @@ try {
   report.reason = publicError(e);
   process.exitCode = 1;
 } finally {
-  await mkdir('.runtime', { recursive: true });
   await writeFile(
-    '.runtime/smoke-result.json',
+    join(runtimeDir, 'smoke-result.json'),
     JSON.stringify(report, null, 2),
+    { mode: 0o600 },
   );
   console.log(JSON.stringify(report));
   await provider.close();

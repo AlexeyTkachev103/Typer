@@ -1,9 +1,16 @@
 import { createServer } from 'node:http';
 import { setTimeout } from 'node:timers/promises';
 export const FAKE_OPENAI_KEY = 'test-provider-key-0042';
-/** A minimal OpenAI-compatible endpoint for browser tests. It never contacts a real provider. */
+/** Minimal OpenAI-compatible endpoints for browser tests. They never contact a real provider. */
 export async function startFakeOpenAI(port: number) {
   const server = createServer(async (req, res) => {
+    if (req.method === 'GET' && req.url === '/ollama/v1/models') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({ data: [{ id: 'gemma3:4b' }, { id: 'qwen3:8b' }] }),
+      );
+      return;
+    }
     if (req.headers.authorization !== 'Bearer ' + FAKE_OPENAI_KEY) {
       res.writeHead(401, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ error: { message: 'Invalid key' } }));

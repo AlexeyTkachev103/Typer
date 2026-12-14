@@ -8,6 +8,8 @@ export default tseslint.config(
       'node_modules/**',
       'data/**',
       '.runtime/**',
+      'private/**',
+      '.typer-import-*/**',
       'playwright-report/**',
       'test-results/**',
     ],

@@ -2,6 +2,8 @@ node_modules/
 dist/
 data/
 .runtime/
+/private/
+/.typer-import-*/
 playwright-report/
 test-results/
 *.log

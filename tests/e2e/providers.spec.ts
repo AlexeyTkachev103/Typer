@@ -39,6 +39,60 @@ test('a stalled connection check shows a timeout and allows a retry', async ({
   await expect(result).not.toContainText('Connection failed');
 });
 
+test('loads installed Ollama models and remembers the selected tag', async ({
+  page,
+  request,
+}) => {
+  const endpoint = 'http://127.0.0.1:3101/ollama/v1';
+  const configured = await request.put('/api/providers/ollama', {
+    headers: { Origin: 'http://127.0.0.1:3100' },
+    data: { baseUrl: endpoint, model: 'mistyped' },
+  });
+  expect(configured.ok()).toBe(true);
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Writing settings' }).click();
+  const provider = page.getByRole('combobox', { name: /^Provider/ });
+  const model = page.getByRole('combobox', { name: /^Model/ });
+  const load = page.getByRole('button', { name: 'Load models' });
+  const baseUrl = page.getByLabel('Base URL');
+  await provider.selectOption('ollama');
+  await expect(model).toBeEnabled();
+  await expect(model.locator('option[value="mistyped"]')).toHaveAttribute(
+    'disabled',
+    '',
+  );
+
+  await baseUrl.fill(endpoint + '/');
+  await expect(model).toBeDisabled();
+  await expect(load).toBeDisabled();
+  await page.getByRole('button', { name: 'Save and connect' }).click();
+  await expect(baseUrl).toHaveValue(endpoint);
+  await expect(load).toBeEnabled();
+  const [status] = await Promise.all([
+    page.waitForResponse('**/api/status'),
+    load.click(),
+  ]);
+  expect(await status.json()).toMatchObject({
+    provider: 'ollama',
+    models: [{ id: 'gemma3:4b' }, { id: 'qwen3:8b' }],
+  });
+  await expect(model.locator('option[value="qwen3:8b"]')).toHaveText(
+    'qwen3:8b',
+  );
+  await model.selectOption('qwen3:8b');
+  await expect(model).toHaveValue('qwen3:8b');
+  await page.reload();
+  await page.getByRole('button', { name: 'Writing settings' }).click();
+  await expect(provider).toHaveValue('ollama');
+  await expect(model).toHaveValue('qwen3:8b');
+  await expect(model).toBeEnabled();
+  await provider.selectOption('codex');
+  await expect(
+    page.getByRole('button', { name: 'Check connection' }),
+  ).toBeVisible();
+});
+
 test('switches to a custom provider, remembers it after reload, and never shows the key', async ({
   page,
 }) => {

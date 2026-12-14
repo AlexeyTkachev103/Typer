@@ -86,7 +86,18 @@ export function ProviderSettings({
       ? connection
       : null;
   const models = current?.models ?? [];
-  const isCodex = (active?.id ?? connection?.provider ?? 'codex') === 'codex';
+  const providerId = active?.id ?? connection?.provider ?? 'codex';
+  const isCodex = providerId === 'codex';
+  const isOllama = providerId === 'ollama';
+  const ollamaConnectionEdited =
+    isOllama && (baseUrl !== active?.baseUrl || !!apiKey.trim());
+  const ollamaModels =
+    current?.provider === 'ollama' &&
+    current.connected &&
+    !checking &&
+    !ollamaConnectionEdited
+      ? models
+      : [];
   const providerName = active?.name ?? connection?.providerName ?? 'Codex';
   const feedback = checking
     ? {
@@ -144,6 +155,7 @@ export function ProviderSettings({
                   type="url"
                   maxLength={500}
                   placeholder="https://example.com/v1"
+                  disabled={isOllama && busy}
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
                 />
@@ -155,6 +167,7 @@ export function ProviderSettings({
                   autoComplete="off"
                   spellCheck={false}
                   maxLength={1000}
+                  disabled={isOllama && busy}
                   placeholder={
                     active.hasKey
                       ? `Saved ${active.keyHint} · leave blank to keep`
@@ -184,7 +197,8 @@ export function ProviderSettings({
                       },
                       true,
                     ).then((next) => {
-                      if (next) {
+                      if (next && isOllama) reset(next);
+                      else if (next) {
                         setApiKey('');
                         pendingModel.current = null;
                       }
@@ -228,6 +242,32 @@ export function ProviderSettings({
                   </option>
                 ))}
               </select>
+            ) : isOllama ? (
+              <select
+                value={model}
+                disabled={busy || ollamaModels.length === 0}
+                onChange={(e) => {
+                  const selected = e.target.value;
+                  void update('ollama', { model: selected }, false).then(
+                    (next) => next && setModel(selected),
+                  );
+                }}
+              >
+                <option value="" disabled>
+                  Choose an installed model
+                </option>
+                {model && !ollamaModels.some((m) => m.id === model) && (
+                  <option value={model} disabled>
+                    {model}
+                    {ollamaModels.length > 0 ? ' (not listed)' : ''}
+                  </option>
+                )}
+                {ollamaModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id}
+                  </option>
+                ))}
+              </select>
             ) : (
               <>
                 <input
@@ -257,7 +297,11 @@ export function ProviderSettings({
                 </datalist>
               </>
             )}
-            <small>Remembered for all drafts and future sessions.</small>
+            <small>
+              {ollamaConnectionEdited
+                ? 'Save and connect to load models from these settings.'
+                : 'Remembered for all drafts and future sessions.'}
+            </small>
           </label>
         </div>
       )}
@@ -269,10 +313,16 @@ export function ProviderSettings({
       <section className="account-card" aria-label="Connection check">
         <button
           className="secondary-button"
-          disabled={checking}
+          disabled={checking || (isOllama && (busy || ollamaConnectionEdited))}
           onClick={onCheck}
         >
-          {checking ? 'Checking…' : 'Check connection'}
+          {isOllama
+            ? checking
+              ? 'Loading models…'
+              : 'Load models'
+            : checking
+              ? 'Checking…'
+              : 'Check connection'}
         </button>
         <div
           className={`connection-feedback ${feedback.kind}`}

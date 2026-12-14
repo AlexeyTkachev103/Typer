@@ -150,7 +150,7 @@ export class OpenAICompatibleProvider implements WritingProvider {
   }
   async status(): Promise<ConnectionStatus> {
     const signal = AbortSignal.timeout(this.options.statusTimeoutMs ?? 15000);
-    const { preset } = this.options;
+    const { id, preset } = this.options;
     try {
       if (preset.keyCheckPath)
         await this.send(
@@ -167,14 +167,25 @@ export class OpenAICompatibleProvider implements WritingProvider {
         );
         body = await response.json();
       } catch (e) {
-        if (e instanceof AppError && e.statusCode === 404)
+        if (e instanceof AppError && e.statusCode === 404) {
+          if (id === 'ollama')
+            throw new AppError(
+              'Ollama could not list models. Check that the base URL ends in /v1.',
+              404,
+            );
           return {
             connected: true,
             message: `Connected to ${this.name}. It does not list models; type a model ID.`,
             models: [],
           };
+        }
         throw e;
       }
+      if (id === 'ollama' && !Array.isArray(body?.data))
+        throw new AppError(
+          'Ollama returned an unexpected model list. Check the base URL.',
+          502,
+        );
       const list: any[] = Array.isArray(body?.data) ? body.data : [];
       const models: ModelOption[] = list
         .filter((m) => typeof m?.id === 'string')
@@ -193,9 +204,12 @@ export class OpenAICompatibleProvider implements WritingProvider {
         }));
       return {
         connected: true,
-        message: preset.publicModels
-          ? `Connected to ${this.name}. Your API key is checked with the first suggestion.`
-          : `Connected to ${this.name}`,
+        message:
+          id === 'ollama' && models.length === 0
+            ? 'No models found. Pull a model in Ollama, then select Load models.'
+            : preset.publicModels
+              ? `Connected to ${this.name}. Your API key is checked with the first suggestion.`
+              : `Connected to ${this.name}`,
         models,
       };
     } catch (e) {

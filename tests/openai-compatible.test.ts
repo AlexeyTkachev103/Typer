@@ -279,6 +279,42 @@ describe('status', () => {
     expect(headers(calls[0]).get('x-api-key')).toBe(key);
     expect(headers(calls[0]).has('authorization')).toBe(false);
   });
+  it('lists local Ollama models with their exact tags and no key', async () => {
+    const { p, calls } = provider(
+      () => Response.json({ data: [{ id: 'qwen3:8b' }, { id: 'gemma3:4b' }] }),
+      { id: 'ollama', apiKey: undefined },
+    );
+    expect(await p.status()).toMatchObject({
+      connected: true,
+      models: [{ id: 'qwen3:8b' }, { id: 'gemma3:4b' }],
+    });
+    expect(calls[0].url).toBe('http://127.0.0.1:11434/v1/models');
+    expect(headers(calls[0]).has('authorization')).toBe(false);
+  });
+  it('distinguishes an empty Ollama list from a bad endpoint', async () => {
+    const options = { id: 'ollama', apiKey: undefined } as const;
+    const empty = provider(() => Response.json({ data: [] }), options);
+    expect(await empty.p.status()).toMatchObject({
+      connected: true,
+      models: [],
+      message: expect.stringMatching(/Pull a model/),
+    });
+    const missing = provider(
+      () => new Response('{}', { status: 404 }),
+      options,
+    );
+    expect(await missing.p.status()).toMatchObject({
+      connected: false,
+      models: [],
+      message: expect.stringMatching(/ends in \/v1/),
+    });
+    const malformed = provider(() => Response.json({}), options);
+    expect(await malformed.p.status()).toMatchObject({
+      connected: false,
+      models: [],
+      message: expect.stringMatching(/unexpected model list/),
+    });
+  });
   it('reaches Ollama Cloud with a bearer key and lists its cloud models', async () => {
     const { p, calls } = provider(
       ({ url, init }) =>

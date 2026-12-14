@@ -13,6 +13,9 @@ Typer is a browser editor for plain text and Markdown. Instead of switching betw
 - **Manage drafts locally.** Keep multiple drafts, import `.md` or `.txt`, and export either format. Each draft can have its own writing brief, source notes, and tone instructions.
 - **Choose the model.** Use ChatGPT through Codex by default, or select an OpenAI-compatible provider such as OpenAI, OpenRouter, Ollama, or LM Studio. Typer never switches providers behind your back.
 
+# What need to do
+
+- Synonimizer for every input text which will suggest several variants for some sentences or words.
 ## Engineering highlights
 
 | Design decision                        | How it works                                                                                                                                                                                   |
@@ -38,9 +41,23 @@ npm start
 
 Open <http://localhost:3000>. For ChatGPT, run `codex login` in WSL and choose **Writing settings → Check connection**. To use another provider, choose it under **Writing settings → Model provider**, enter its connection details, and select **Save and connect**.
 
-Typer is for personal use on `localhost`, not public hosting. Drafts are stored in `data/` by default. When you request a suggestion, relevant draft text and writing instructions are sent to the provider you selected. Use a local model if you want inference to stay on your machine, and keep `data/config/providers.json` private because it can contain saved API keys.
+For **Ollama (local)**, start Ollama and install at least one model. Choose **Load models**, then select an installed model from the **Model** dropdown. Typer saves the selection automatically. Use **Load models** again after adding or removing models in Ollama.
 
-Existing `QUILL_*` overrides still work: `QUILL_PORT` changes the port, `QUILL_DATA_DIR` changes the storage directory, and `QUILL_CODEX_BIN` overrides the Codex executable.
+Typer is for personal use on `localhost`, not public hosting. When you request a suggestion, relevant draft text and writing instructions are sent to the provider you selected. Use a local model if you want inference to stay on your machine.
+
+### Private user data
+
+Typer keeps its private files in `private/` at the root of the checkout. The folder is ignored by Git and blocked by the Vite dev server. It contains:
+
+- `<id>.json`: saved drafts and each draft's writing settings
+- `config/providers.json`: global AI provider settings, including any saved API keys (not encrypted)
+- `runtime/`: Codex working files and smoke-test reports
+
+Use `QUILL_DATA_DIR` to choose another folder; relative paths resolve from the launch directory. Keep any custom path out of Git and out of folders served by the app. Codex login stays in Codex's own home, and theme, last-opened draft, and unsaved recovery stay in the browser.
+
+Before upgrading, stop Typer. On first startup, if `private/` doesn't exist and no override is set, Typer copies legacy `data/` and `.runtime/` files from the checkout. It never merges into an existing folder. The originals are kept as backups; to reopen the old drafts and settings, set `QUILL_DATA_DIR=./data` when starting from the project root.
+
+`QUILL_PORT` still changes the port, and `QUILL_CODEX_BIN` overrides the Codex executable.
 
 ## Development
 
