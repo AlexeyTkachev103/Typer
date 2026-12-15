@@ -5,7 +5,9 @@ test.beforeEach(async ({ page }) => {
     page.getByRole('textbox', { name: 'Document text' }),
   ).toBeVisible();
 });
-test('shows Typer branding and WSL sign-in instructions', async ({ page }) => {
+test('shows Typer branding and Codex sign-in instructions', async ({
+  page,
+}) => {
   await page.route('**/api/status', (route) =>
     route.fulfill({
       json: {
@@ -25,7 +27,9 @@ test('shows Typer branding and WSL sign-in instructions', async ({ page }) => {
     .getByRole('region', { name: 'Connection check' })
     .getByRole('status');
   await expect(result).toContainText('Connection failed');
-  await expect(result).toContainText('Run codex login in your WSL terminal.');
+  await expect(result).toContainText(
+    'run codex login in the same environment as Typer.',
+  );
 });
 test('suggest, accept, undo, replace, dismiss, and keyboard escape', async ({
   page,

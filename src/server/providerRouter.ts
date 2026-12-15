@@ -2,7 +2,7 @@ import { OpenAICompatibleProvider } from './openaiCompatible';
 import type { ProviderConfigStore, ActiveProvider } from './providerConfig';
 import type {
   ConnectionStatus,
-  SuggestionRequest,
+  WritingRequest,
   WritingProvider,
 } from '../shared/contracts';
 /** Sends each request to the provider selected in settings. It never falls back to another provider. */
@@ -38,7 +38,7 @@ export class ProviderRouter implements WritingProvider {
     };
   }
   async generate(
-    request: SuggestionRequest,
+    request: WritingRequest,
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ): Promise<string> {

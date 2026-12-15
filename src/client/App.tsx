@@ -20,6 +20,7 @@ import { Editor, type EditorHandle } from './Editor';
 import { RephraseMenu } from './RephraseMenu';
 import { Icon } from './icons';
 import { ProviderSettings } from './ProviderSettings';
+import { Synonymizer } from './Synonymizer';
 import { useAssistant } from './useAssistant';
 import { useTheme } from './useTheme';
 function remember(id: string) {
@@ -48,7 +49,9 @@ export default function App() {
   const state = useSyncExternalStore(session.subscribe, session.snapshot),
     draft = state.draft;
   const [documents, setDocuments] = useState<DraftSummary[]>([]);
-  const [panel, setPanel] = useState<'library' | 'settings' | null>(null);
+  const [panel, setPanel] = useState<
+    'library' | 'settings' | 'synonymizer' | null
+  >(null);
   const [notice, setNotice] = useState(''),
     [connection, setConnection] = useState<ConnectionStatus | null>(null);
   const [checking, setChecking] = useState(false),
@@ -88,7 +91,7 @@ export default function App() {
         message:
           check.signal.reason?.name === 'TimeoutError'
             ? 'The connection check timed out. Try again.'
-            : 'The local service is unavailable. Check that Typer is running in WSL.',
+            : 'The local service is unavailable. Check that Typer is running.',
         models: [],
       });
     } finally {
@@ -321,6 +324,20 @@ export default function App() {
           </button>
           <button
             className="text-button"
+            aria-label="Synonymizer"
+            aria-expanded={panel === 'synonymizer'}
+            disabled={!draft}
+            onClick={() => {
+              controller.dismiss();
+              setRephraseRange(null);
+              setPanel(panel === 'synonymizer' ? null : 'synonymizer');
+            }}
+          >
+            <Icon name="synonyms" />
+            <span>Synonymizer</span>
+          </button>
+          <button
+            className="text-button"
             aria-label="Writing settings"
             aria-expanded={panel === 'settings'}
             title="Writing settings"
@@ -442,7 +459,7 @@ export default function App() {
                         cursor: position,
                         settings: current.settings,
                       },
-                      changed,
+                      changed && panel !== 'synonymizer',
                     );
                 }}
                 onAccept={() => controller.accept()}
@@ -666,6 +683,22 @@ export default function App() {
             <p className="local-note">Drafts are saved on this computer.</p>
           </div>
         </aside>
+      )}
+      {panel === 'synonymizer' && draft && (
+        <Synonymizer
+          key={draft.id}
+          hasText={!!draft.text.trim()}
+          getSource={() => ({
+            text: editor.current?.getText() ?? draft.text,
+            cursor: cursor.current,
+            selection: selection.current,
+          })}
+          onClose={() => setPanel(null)}
+          onReplace={(expected, group, variant) =>
+            session.state.draft?.id === draft.id &&
+            (editor.current?.replaceRange(expected, group, variant) ?? false)
+          }
+        />
       )}
       {panel === 'settings' && (
         <aside

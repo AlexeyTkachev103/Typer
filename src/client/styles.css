@@ -359,9 +359,61 @@ kbd {
   max-width: 21rem;
   border-inline-end: 1px solid var(--line);
 }
-.settings-drawer {
+.settings-drawer,
+.synonymizer-drawer {
   inset-inline-end: 0;
   border-inline-start: 1px solid var(--line);
+}
+.synonymizer-drawer {
+  width: min(100%, 27rem);
+}
+.synonymizer-drawer .primary-button[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: wait;
+}
+.synonymizer-intro,
+.synonymizer-status {
+  margin: 0 0 1rem;
+  font-size: var(--ui-size);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.synonymizer-status:not(:empty) {
+  margin-block-start: 1rem;
+}
+.synonymizer-status.error {
+  color: var(--danger);
+}
+.synonymizer-groups {
+  display: grid;
+  gap: 1.125rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.synonym-source {
+  margin: 0 0 0.375rem;
+  padding-inline-start: 0.625rem;
+  border-inline-start: 2px solid var(--accent);
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.synonym-options {
+  display: grid;
+  gap: 0.125rem;
+}
+.synonym-option {
+  min-height: var(--target);
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.25rem;
+  background: var(--soft);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.synonym-option:hover {
+  background: var(--selection);
 }
 .drawer-heading {
   display: flex;

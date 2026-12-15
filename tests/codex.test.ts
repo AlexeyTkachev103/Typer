@@ -1,10 +1,15 @@
 import { EventEmitter } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { parse } from 'smol-toml';
 import { it, expect, vi } from 'vitest';
 import {
   CodexProvider,
+  codexAppServerArgs,
   textOnlyConfig,
-  resolveCodexExecutable,
 } from '../src/server/codex';
+import { resolveCodexExecutable } from '../src/server/codexExecutable';
 import { defaultSettings } from '../src/shared/contracts';
 import { REPHRASE_INSTRUCTIONS } from '../src/server/prompt';
 class FakeRpc extends EventEmitter {
@@ -189,21 +194,69 @@ it('interrupts cancelled requests and times out stalled requests', async () => {
   await expect(p).rejects.toMatchObject({ name: 'AbortError' });
   await x.provider.close();
 });
-it('disables inherited tools without modifying global configuration', () => {
-  const cfg = textOnlyConfig({
-    mcp_servers: { private: { command: 'secret' } },
-    plugins: { sample: { enabled: true } },
-  });
-  expect(cfg['mcp_servers.private.enabled']).toBe(false);
+it('disables inherited tools using exact IDs and preserves profile scope', () => {
+  const inherited = {
+    mcp_servers: { 'top-server': { command: 'test-command' } },
+    plugins: { 'sample.docs@bundled': { enabled: true } },
+    profiles: {
+      'writing.profile': {
+        mcp_servers: { 'profile-server': { command: 'test-command' } },
+      },
+    },
+  };
+  const cfg = textOnlyConfig(inherited);
   expect(cfg['features.shell_tool']).toBe(false);
   expect(cfg['features.hooks']).toBe(false);
   expect(cfg['features.multi_agent']).toBe(false);
   expect(cfg.web_search).toBe('disabled');
-  expect(cfg['plugins.sample.enabled']).toBe(false);
+  const overrides = codexAppServerArgs(inherited).filter((arg) =>
+    /^(?:mcp_servers|plugins|profiles)=/.test(arg),
+  );
+  expect(parse(overrides.join('\n'))).toEqual({
+    mcp_servers: { 'top-server': { enabled: false } },
+    plugins: { 'sample.docs@bundled': { enabled: false } },
+    profiles: {
+      'writing.profile': {
+        mcp_servers: { 'profile-server': { enabled: false } },
+      },
+    },
+  });
 });
 
-it('resolves a native WSL Codex executable outside the inherited PATH', async () => {
-  expect(await resolveCodexExecutable()).toContain('codex');
+it('uses the installed Windows desktop CLI when there is no native executable on PATH', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'typer-codex-location-'));
+  const bin = join(root, 'bin');
+  const desktop = join(root, 'installed app');
+  const bundled = join(desktop, 'app', 'resources', 'codex.exe');
+  const desktopInstall = vi.fn(async () => desktop);
+  const options = {
+    env: { PATH: bin },
+    home: root,
+    platform: 'win32' as const,
+    desktopInstall,
+  };
+  try {
+    const explicit = join(root, 'preferred', 'codex.exe');
+    expect(
+      await resolveCodexExecutable({
+        ...options,
+        env: { ...options.env, QUILL_CODEX_BIN: explicit },
+      }),
+    ).toBe(explicit);
+    expect(desktopInstall).not.toHaveBeenCalled();
+    await mkdir(dirname(bundled), { recursive: true });
+    await writeFile(bundled, '', { mode: 0o700 });
+    expect(await resolveCodexExecutable(options)).toBe(bundled);
+
+    const native = join(bin, 'codex.exe');
+    await mkdir(bin);
+    await writeFile(native, '', { mode: 0o700 });
+    desktopInstall.mockClear();
+    expect(await resolveCodexExecutable(options)).toBe(native);
+    expect(desktopInstall).not.toHaveBeenCalled();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 it('reports invalidated credentials and resets the process for a fresh login', async () => {

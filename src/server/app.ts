@@ -7,12 +7,15 @@ import { publicError } from './codex';
 import type { ProviderConfigStore } from './providerConfig';
 import {
   AppError,
+  defaultSettings,
   suggestionRequestSchema,
   updateDraftSchema,
   type WritingProvider,
   type SuggestionEvent,
 } from '../shared/contracts';
 import { providerIdSchema } from '../shared/providers';
+import { synonymizerInputSchema } from '../shared/synonyms';
+import { parseSynonymGroups } from './synonymizer';
 export type AppOptions = {
   dataDir: string;
   provider: WritingProvider;
@@ -111,6 +114,27 @@ export async function createApp(options: AppOptions) {
       return reply.code(204).send();
     },
   );
+  app.post('/api/synonyms', async (req, reply) => {
+    const input = synonymizerInputSchema.parse(req.body);
+    const controller = new AbortController();
+    const disconnect = () => controller.abort();
+    reply.raw.once('close', disconnect);
+    try {
+      const answer = await options.provider.generate(
+        { kind: 'synonymizer', input, settings: defaultSettings },
+        controller.signal,
+        () => {},
+      );
+      return { groups: parseSynonymGroups(input, answer) };
+    } catch (error) {
+      if (controller.signal.aborted) return reply;
+      return reply
+        .code(error instanceof AppError ? error.statusCode : 502)
+        .send({ message: publicError(error) });
+    } finally {
+      reply.raw.off('close', disconnect);
+    }
+  });
   await app.register(websocket, { options: { maxPayload: 1024 * 1024 } });
   app.get('/api/suggestions', { websocket: true }, (socket) => {
     let active: { id: string; controller: AbortController } | undefined;

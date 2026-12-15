@@ -8,6 +8,7 @@ import type {
   ProvidersState,
   ProviderUpdate,
 } from '../shared/providers';
+import type { SynonymGroup, SynonymizerInput } from '../shared/synonyms';
 export async function request<T>(
   path: string,
   method = 'GET',
@@ -49,6 +50,8 @@ export const api = {
     }),
   status: (signal: AbortSignal) =>
     request<ConnectionStatus>('/status', 'GET', undefined, signal),
+  synonyms: (input: SynonymizerInput, signal: AbortSignal) =>
+    request<{ groups: SynonymGroup[] }>('/synonyms', 'POST', input, signal),
   providers: () => request<ProvidersState>('/providers'),
   updateProvider: (id: ProviderId, patch: ProviderUpdate) =>
     request<ProvidersState>('/providers/' + id, 'PUT', patch),

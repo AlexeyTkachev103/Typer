@@ -10,6 +10,7 @@ import {
   AppError,
   defaultSettings,
   type SuggestionRequest,
+  type WritingRequest,
 } from '../src/shared/contracts';
 const request: SuggestionRequest = {
   requestId: 'r',
@@ -23,7 +24,7 @@ class RecordingCodex extends FakeProvider {
   models: string[] = [];
   closed = 0;
   async generate(
-    r: SuggestionRequest,
+    r: WritingRequest,
     signal: AbortSignal,
     onDelta: (s: string) => void,
   ) {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { ProviderId } from './providers';
+import type { SynonymizerInput } from './synonyms';
 export const settingsSchema = z.object({
   rolePrompt: z.string().max(30000).default(''),
   brief: z.string().max(12000).default(''),
@@ -12,9 +13,10 @@ export const settingsSchema = z.object({
 });
 export const defaultSettings = settingsSchema.parse({});
 export type WritingSettings = z.infer<typeof settingsSchema>;
+export const MAX_DRAFT_LENGTH = 160000;
 export const draftFields = z.object({
   title: z.string().min(1).max(180),
-  text: z.string().max(160000),
+  text: z.string().max(MAX_DRAFT_LENGTH),
   settings: settingsSchema,
 });
 export const draftSchema = draftFields.extend({
@@ -48,7 +50,7 @@ export const suggestionRequestSchema = z
     requestId: z.string().min(1).max(100),
     documentId: z.string().min(1).max(100),
     revision: z.number().int().nonnegative(),
-    text: z.string().max(160000),
+    text: z.string().max(MAX_DRAFT_LENGTH),
     cursor: z.number().int().nonnegative(),
     settings: settingsSchema,
     rejected: z.string().max(12000).optional(),
@@ -99,10 +101,13 @@ export type ConnectionStatus = {
   provider?: ProviderId;
   providerName?: string;
 };
+export type WritingRequest =
+  | SuggestionRequest
+  | { kind: 'synonymizer'; input: SynonymizerInput; settings: WritingSettings };
 export interface WritingProvider {
   status(): Promise<ConnectionStatus>;
   generate(
-    request: SuggestionRequest,
+    request: WritingRequest,
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ): Promise<string>;

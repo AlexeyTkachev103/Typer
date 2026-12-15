@@ -53,6 +53,7 @@ const paths = {
       <path d="M4 8h12m-3-3 3 3-3 3M20 16H8m3-3-3 3 3 3" />
     </>
   ),
+  synonyms: <path d="M4 12h5l5-6h6M9 12l5 6h6m-2-2 2 2-2 2m0-16 2 2-2 2" />,
 };
 export function Icon({
   name,

@@ -1,9 +1,24 @@
 import { setTimeout } from 'node:timers/promises';
 import type {
   WritingProvider,
-  SuggestionRequest,
+  WritingRequest,
   ConnectionStatus,
 } from '../src/shared/contracts';
+
+const synonymExamples = [
+  {
+    original: 'clear',
+    variants: ['lucid', 'straightforward', 'easy to follow'],
+  },
+  {
+    original: 'It explains the findings.',
+    variants: [
+      'It clarifies the results.',
+      'It sets out the findings.',
+      'It makes the findings understandable.',
+    ],
+  },
+];
 export class FakeProvider implements WritingProvider {
   async status(): Promise<ConnectionStatus> {
     return {
@@ -16,10 +31,18 @@ export class FakeProvider implements WritingProvider {
     };
   }
   async generate(
-    r: SuggestionRequest,
+    r: WritingRequest,
     signal: AbortSignal,
     onDelta: (s: string) => void,
   ) {
+    if ('kind' in r) {
+      await setTimeout(180, undefined, { signal });
+      return JSON.stringify({
+        suggestions: synonymExamples.filter(({ original }) =>
+          r.input.text.includes(original),
+        ),
+      });
+    }
     const text = r.rephrase
       ? r.rejected
         ? `Another ${r.rephrase.mode} rewrite of the passage.`

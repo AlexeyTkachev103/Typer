@@ -5,6 +5,7 @@ import { it, expect, afterEach } from 'vitest';
 import { createApp } from '../src/server/app';
 import { ProviderConfigStore } from '../src/server/providerConfig';
 import { FakeProvider } from './fake-provider';
+import { MAX_SYNONYMIZER_TEXT } from '../src/shared/synonyms';
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   for (const fn of cleanup.splice(0).reverse()) await fn();
@@ -113,6 +114,42 @@ it('rejects foreign origins, DNS-rebinding hosts and missing mutation origins', 
       ).statusCode,
     ).toBe(403);
   }
+});
+it('returns multiple grounded alternatives without saving the submitted text', async () => {
+  const a = await app();
+  const response = await a.inject({
+    method: 'POST',
+    url: '/api/synonyms',
+    headers: local,
+    payload: { text: 'A clear report. It explains the findings.' },
+  });
+  expect(response.statusCode).toBe(200);
+  expect(response.json().groups).toMatchObject([
+    {
+      from: 2,
+      to: 7,
+      original: 'clear',
+      variants: ['lucid', 'straightforward', 'easy to follow'],
+    },
+    { original: 'It explains the findings.' },
+  ]);
+  const drafts = await a.inject({ url: '/api/documents', headers: local });
+  expect(drafts.json().documents).toEqual([]);
+});
+it('requires a local origin and bounds the text sent to the Synonymizer', async () => {
+  const a = await app();
+  const find = (text: string, headers: Record<string, string> = local) =>
+    a.inject({
+      method: 'POST',
+      url: '/api/synonyms',
+      headers,
+      payload: { text },
+    });
+  expect((await find('clear', { host: local.host })).statusCode).toBe(403);
+  expect((await find(' \n ')).statusCode).toBe(400);
+  expect((await find('x'.repeat(MAX_SYNONYMIZER_TEXT + 1))).statusCode).toBe(
+    400,
+  );
 });
 it('keeps health available when AI is disconnected and validates input', async () => {
   const a = await app();

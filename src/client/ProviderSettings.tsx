@@ -333,7 +333,8 @@ export function ProviderSettings({
           <p>{feedback.detail}</p>
           {isCodex && feedback.kind === 'failure' && current?.loginRequired && (
             <p>
-              Run <code>codex login</code> in your WSL terminal.
+              Sign in to the Codex app on Windows, or run{' '}
+              <code>codex login</code> in the same environment as Typer.
             </p>
           )}
         </div>

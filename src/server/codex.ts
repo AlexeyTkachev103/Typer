@@ -1,17 +1,17 @@
 import { spawn } from 'node:child_process';
-import { readFile, mkdir, access } from 'node:fs/promises';
-import { constants } from 'node:fs';
+import { readFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parse } from 'smol-toml';
 import { RpcClient, type RpcPort } from './rpc';
 import { buildPrompt, instructionsFor } from './prompt';
+import { resolveCodexExecutable } from './codexExecutable';
 import {
   AppError,
   type WritingProvider,
   type ConnectionStatus,
   type ModelOption,
-  type SuggestionRequest,
+  type WritingRequest,
 } from '../shared/contracts';
 const disabledFeatures = [
   'shell_tool',
@@ -38,10 +38,24 @@ const disabledFeatures = [
   'goals',
   'tool_suggest',
 ];
+type ConfigValue = boolean | number | string | { [key: string]: ConfigValue };
+
+function disabledTools(table: Record<string, unknown>) {
+  const result: Record<string, ConfigValue> = {};
+  for (const kind of ['mcp_servers', 'plugins']) {
+    const ids = Object.keys(table[kind] ?? {});
+    if (ids.length)
+      result[kind] = Object.fromEntries(
+        ids.map((id) => [id, { enabled: false }]),
+      );
+  }
+  return result;
+}
+
 export function textOnlyConfig(
-  inherited: Record<string, any> = {},
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {
+  inherited: Record<string, unknown> = {},
+): Record<string, ConfigValue> {
+  const result: Record<string, ConfigValue> = {
     model_provider: 'openai',
     web_search: 'disabled',
     sandbox_mode: 'read-only',
@@ -49,40 +63,43 @@ export function textOnlyConfig(
     project_doc_max_bytes: 0,
     personality: 'none',
     'apps._default.enabled': false,
+    ...disabledTools(inherited),
   };
   for (const feature of disabledFeatures) result['features.' + feature] = false;
-  const tables = [
-    inherited,
-    ...Object.values(inherited.profiles ?? {}),
-  ] as Record<string, any>[];
-  for (const table of tables) {
-    for (const id of Object.keys(table.mcp_servers ?? {}))
-      result['mcp_servers.' + JSON.stringify(id) + '.enabled'] = false;
-    for (const id of Object.keys(table.plugins ?? {}))
-      result['plugins.' + JSON.stringify(id) + '.enabled'] = false;
-  }
-  // Simple names also support direct programmatic assertions and config overlays.
-  for (const id of Object.keys(inherited.mcp_servers ?? {}))
-    if (/^[\w-]+$/.test(id)) result['mcp_servers.' + id + '.enabled'] = false;
-  for (const id of Object.keys(inherited.plugins ?? {}))
-    if (/^[\w-]+$/.test(id)) result['plugins.' + id + '.enabled'] = false;
+  const profiles = Object.fromEntries(
+    Object.entries(inherited.profiles ?? {}).flatMap(([name, profile]) => {
+      const tools = disabledTools(profile as Record<string, unknown>);
+      return Object.keys(tools).length ? [[name, tools]] : [];
+    }),
+  );
+  if (Object.keys(profiles).length) result.profiles = profiles;
   return result;
 }
-export async function resolveCodexExecutable() {
-  if (process.env.QUILL_CODEX_BIN) return process.env.QUILL_CODEX_BIN;
-  const local = join(homedir(), '.local', 'bin', 'codex');
-  try {
-    await access(local, constants.X_OK);
-    return local;
-  } catch {
-    return 'codex';
-  }
+
+function tomlValue(value: ConfigValue): string {
+  if (typeof value !== 'object') return JSON.stringify(value);
+  return `{ ${Object.entries(value)
+    .map(([key, child]) => `${JSON.stringify(key)} = ${tomlValue(child)}`)
+    .join(', ')} }`;
+}
+
+export function codexAppServerArgs(inherited: Record<string, unknown> = {}) {
+  // Codex splits dotted -c keys literally. Inline tables keep each ID intact.
+  return [
+    'app-server',
+    '--listen',
+    'stdio://',
+    ...Object.entries(textOnlyConfig(inherited)).flatMap(([key, value]) => [
+      '-c',
+      `${key}=${tomlValue(value)}`,
+    ]),
+  ];
 }
 export async function createCodexProvider(runtimeDir: string) {
   await mkdir(runtimeDir, { recursive: true, mode: 0o700 });
   return new CodexProvider(async () => {
     const codexHome = process.env.CODEX_HOME || join(homedir(), '.codex');
-    let config: Record<string, any> = {};
+    let config: Record<string, unknown> = {};
     try {
       config = parse(await readFile(join(codexHome, 'config.toml'), 'utf8'));
     } catch (e) {
@@ -90,9 +107,7 @@ export async function createCodexProvider(runtimeDir: string) {
         throw new Error('Codex configuration could not be read.');
     }
     const executable = await resolveCodexExecutable();
-    const args = ['app-server', '--listen', 'stdio://'];
-    for (const [key, value] of Object.entries(textOnlyConfig(config)))
-      args.push('-c', key + '=' + JSON.stringify(value));
+    const args = codexAppServerArgs(config);
     const env = { ...process.env };
     for (const key of ['OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_ACCESS_TOKEN'])
       delete env[key];
@@ -100,13 +115,14 @@ export async function createCodexProvider(runtimeDir: string) {
       spawn(executable, args, {
         cwd: runtimeDir,
         env,
+        windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
       }),
     );
   }, runtimeDir);
 }
 const CHATGPT_LOGIN =
-  'ChatGPT authentication is required. Run codex login in WSL, then reconnect.';
+  'ChatGPT authentication is required. Sign in to Codex or run codex login in the same environment as Typer.';
 const SUGGESTION_FAILED =
   'Codex could not complete this suggestion. Your draft is safe; try again.';
 
@@ -253,7 +269,7 @@ export class CodexProvider implements WritingProvider {
     }
   }
   generate(
-    request: SuggestionRequest,
+    request: WritingRequest,
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ): Promise<string> {
@@ -262,7 +278,7 @@ export class CodexProvider implements WritingProvider {
     return task;
   }
   private async run(
-    request: SuggestionRequest,
+    request: WritingRequest,
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ) {
@@ -288,9 +304,12 @@ export class CodexProvider implements WritingProvider {
       approvalPolicy: 'never',
       personality: 'none',
       baseInstructions: instructionsFor(request),
-      developerInstructions: request.rephrase
-        ? 'Rewrite the target passage directly. No tools.'
-        : 'Continue the supplied text directly. No tools.',
+      developerInstructions:
+        'kind' in request
+          ? 'Return wording alternatives as JSON. No tools.'
+          : request.rephrase
+            ? 'Rewrite the target passage directly. No tools.'
+            : 'Continue the supplied text directly. No tools.',
       config: textOnlyConfig(),
       dynamicTools: [],
       environments: [],

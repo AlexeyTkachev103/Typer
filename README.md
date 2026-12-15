@@ -10,12 +10,10 @@ Typer is a browser editor for plain text and Markdown. Instead of switching betw
 
 - **Keep writing.** Pause for a streamed continuation, or request one with `Ctrl+Space`. Press `Tab` to accept, `Shift+Tab` to try another, or `Esc` to dismiss.
 - **Revise in place.** Preview a rewrite of the current sentence or a selection. Rephrase, shorten, simplify, make it more formal, or fix grammar. Use `Alt+R` to open the menu.
+- **Find wording alternatives.** Open **Synonymizer → Find alternatives** to see several ways to replace words, phrases, or sentences. Select text first to focus the search. Click a variant to apply it; undo it in the editor if you change your mind. For long drafts, the search checks text near the cursor.
 - **Manage drafts locally.** Keep multiple drafts, import `.md` or `.txt`, and export either format. Each draft can have its own writing brief, source notes, and tone instructions.
 - **Choose the model.** Use ChatGPT through Codex by default, or select an OpenAI-compatible provider such as OpenAI, OpenRouter, Ollama, or LM Studio. Typer never switches providers behind your back.
 
-# What need to do
-
-- Synonimizer for every input text which will suggest several variants for some sentences or words.
 ## Engineering highlights
 
 | Design decision                        | How it works                                                                                                                                                                                   |
@@ -29,7 +27,7 @@ Typer is a browser editor for plain text and Markdown. Instead of switching betw
 
 ## Run locally
 
-Use **Ubuntu in WSL**, Node.js **22.12+**, and npm. Install the [Codex CLI](https://developers.openai.com/codex/cli/) in WSL if you want to use ChatGPT.
+Use Node.js **22.12+** and npm on Windows or in Ubuntu in WSL. The editor and other model providers can run without Codex.
 
 ```bash
 git clone https://github.com/AlexeyTkachev103/Typer.git
@@ -39,7 +37,12 @@ npm run build
 npm start
 ```
 
-Open <http://localhost:3000>. For ChatGPT, run `codex login` in WSL and choose **Writing settings → Check connection**. To use another provider, choose it under **Writing settings → Model provider**, enter its connection details, and select **Save and connect**.
+Open <http://127.0.0.1:3000>. To connect Codex, select **Codex** in **Writing settings → Model provider**, then choose **Check connection** after signing in:
+
+- **Windows:** Sign in to the Codex desktop app. Typer can find its bundled CLI even if `codex` is not on `PATH`. If you installed a standalone CLI, Typer can use `codex.exe` on `PATH` or a native executable set via `QUILL_CODEX_BIN`.
+- **WSL:** Install the [Codex CLI](https://developers.openai.com/codex/cli/) in WSL and run `codex login` there. Run Typer in the same WSL environment.
+
+To use another provider, choose it under **Writing settings → Model provider**, enter its connection details, and select **Save and connect**.
 
 For **Ollama (local)**, start Ollama and install at least one model. Choose **Load models**, then select an installed model from the **Model** dropdown. Typer saves the selection automatically. Use **Load models** again after adding or removing models in Ollama.
 
@@ -61,7 +64,7 @@ Before upgrading, stop Typer. On first startup, if `private/` doesn't exist and 
 
 ## Development
 
-Run `npm run dev` in WSL and open <http://localhost:5173>. Stop any production server using port 3000 before starting development.
+Run `npm run dev` and open <http://127.0.0.1:5173>. Stop any production server using port 3000 before starting development. If PowerShell blocks `npm.ps1`, use `npm.cmd` instead (for example, `npm.cmd run dev`).
 
 ```bash
 npm run format:check

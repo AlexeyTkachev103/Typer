@@ -23,6 +23,22 @@ describe('JSONL transport', () => {
     expect(events[0].method).toBe('example');
     await c.close();
   });
+  it('distinguishes a missing Codex executable from a login failure', async () => {
+    const missing = fileURLToPath(
+      new URL('./fixtures/typer-nonexistent-codex.exe', import.meta.url),
+    );
+    const c = new RpcClient(() =>
+      spawn(missing, [], { stdio: ['pipe', 'pipe', 'pipe'] }),
+    );
+    try {
+      await expect(c.call('initialize')).rejects.toMatchObject({
+        message: expect.stringContaining('Codex was not found'),
+        statusCode: 503,
+      });
+    } finally {
+      await c.close();
+    }
+  });
   it('rejects timed-out calls and pending calls on process crash', async () => {
     const c = client();
     await expect(c.call('stall')).rejects.toThrow('timed out');

@@ -25,6 +25,12 @@ import type { TextRange } from '../core/sentences';
 export type EditorHandle = {
   focus: () => void;
   acceptSuggestion: () => void;
+  getText: () => string | undefined;
+  replaceRange: (
+    expected: string,
+    range: TextRange & { original: string },
+    text: string,
+  ) => boolean;
 };
 type Props = {
   text: string;
@@ -112,17 +118,23 @@ const selectionOf = (state: EditorState) => ({
   from: state.selection.main.from,
   to: state.selection.main.to,
 });
-function applySuggestion(view: EditorView, accept: Props['onAccept']) {
-  const accepted = accept();
-  if (!accepted) return false;
+function applyEdit(
+  view: EditorView,
+  { from, to, text }: TextRange & { text: string },
+) {
   view.dispatch({
-    changes: { from: accepted.from, to: accepted.to, insert: accepted.text },
-    selection: { anchor: accepted.from + accepted.text.length },
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
     annotations: [
       Transaction.userEvent.of('input.complete'),
       isolateHistory.of('full'),
     ],
   });
+}
+function applySuggestion(view: EditorView, accept: Props['onAccept']) {
+  const accepted = accept();
+  if (!accepted) return false;
+  applyEdit(view, accepted);
   return true;
 }
 export function Editor(props: Props) {
@@ -134,6 +146,22 @@ export function Editor(props: Props) {
     focus: () => view.current?.focus(),
     acceptSuggestion: () => {
       if (view.current) applySuggestion(view.current, latest.current.onAccept);
+    },
+    getText: () => view.current?.state.doc.toString(),
+    replaceRange: (expected, { from, to, original }, text) => {
+      const current = view.current;
+      if (
+        !current ||
+        current.composing ||
+        current.state.doc.toString() !== expected ||
+        from < 0 ||
+        from >= to ||
+        to > expected.length ||
+        expected.slice(from, to) !== original
+      )
+        return false;
+      applyEdit(current, { from, to, text });
+      return true;
     },
   }));
   useLayoutEffect(() => {

@@ -3,7 +3,7 @@ import {
   AppError,
   type ConnectionStatus,
   type ModelOption,
-  type SuggestionRequest,
+  type WritingRequest,
   type WritingProvider,
 } from '../shared/contracts';
 import type { ProviderId, ProviderPreset } from '../shared/providers';
@@ -226,7 +226,7 @@ export class OpenAICompatibleProvider implements WritingProvider {
     }
   }
   async generate(
-    request: SuggestionRequest,
+    request: WritingRequest,
     signal: AbortSignal,
     onDelta: (text: string) => void,
   ): Promise<string> {

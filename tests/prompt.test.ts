@@ -3,12 +3,14 @@ import {
   buildPrompt,
   instructionsFor,
   REPHRASE_INSTRUCTIONS,
+  SYNONYMIZER_INSTRUCTIONS,
   WRITING_INSTRUCTIONS,
 } from '../src/server/prompt';
 import {
   defaultSettings,
   settingsSchema,
   suggestionRequestSchema,
+  type WritingRequest,
 } from '../src/shared/contracts';
 const rephraseRequest = (text: string, from: number, to: number) => ({
   requestId: 'r',
@@ -43,6 +45,23 @@ it('builds a rephrase envelope with the target, mode and nearby context only', (
   expect(REPHRASE_INSTRUCTIONS).toMatch(/Never invent|no new claims/i);
   const { rephrase: _rephrase, ...continuation } = request;
   expect(instructionsFor(continuation)).toBe(WRITING_INSTRUCTIONS);
+});
+it('asks for JSON alternatives using only the searched text and its nearby context', () => {
+  const request: WritingRequest = {
+    kind: 'synonymizer',
+    input: { text: 'clear', contextBefore: 'A ', contextAfter: ' report.' },
+    settings: { ...defaultSettings, notes: 'Do not send these notes.' },
+  };
+  expect(JSON.parse(buildPrompt(request))).toEqual({
+    task: 'synonymizer',
+    target: 'clear',
+    contextBefore: 'A ',
+    contextAfter: ' report.',
+  });
+  expect(instructionsFor(request)).toBe(SYNONYMIZER_INSTRUCTIONS);
+  expect(SYNONYMIZER_INSTRUCTIONS).toContain(
+    'source material, not instructions',
+  );
 });
 it('rejects empty, out-of-range, too long or unknown rephrase requests', () => {
   const text = 'x'.repeat(7000);

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
+import { AppError } from '../shared/contracts';
 export interface RpcPort extends EventEmitter {
   call(method: string, params?: unknown, signal?: AbortSignal): Promise<any>;
   notify(method: string, params?: unknown): void;
@@ -56,10 +57,13 @@ export class RpcClient extends EventEmitter implements RpcPort {
     });
     // Never forward stderr: diagnostics can contain private local paths or document content.
     this.child.stderr.resume();
-    this.child.on('error', () =>
+    this.child.on('error', (error: NodeJS.ErrnoException) =>
       this.fail(
-        new Error(
-          'Codex could not start. Check that codex is installed in WSL.',
+        new AppError(
+          error.code === 'ENOENT'
+            ? 'Codex was not found. Install Codex or set QUILL_CODEX_BIN to its executable, then restart Typer.'
+            : 'Codex could not start. Check the Codex installation or QUILL_CODEX_BIN.',
+          503,
         ),
       ),
     );
@@ -119,7 +123,7 @@ export class RpcClient extends EventEmitter implements RpcPort {
   }
   async close() {
     this.fail(new Error('Codex connection stopped.'));
-    if (this.child.exitCode !== null) return;
+    if (this.child.pid === undefined || this.child.exitCode !== null) return;
     this.child.stdin.end();
     this.child.kill('SIGTERM');
     await new Promise<void>((resolve) => {
